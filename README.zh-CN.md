@@ -94,6 +94,7 @@ npm run build
 - **Hub 配置目录名** —— `~/.gemini/` 下的数据目录，默认为 `antigravity-obsidian`。用于将 Hub 的会话与项目同 Antigravity IDE 及独立 CLI 隔离。
 - **Hub 端口** —— 本地 Hub HTTP 服务的端口。设为 `0` 时动态分配空闲端口。
 - **自动启动 Hub 服务** —— 在 Obsidian 启动时自动运行 Hub 后台服务。
+- **在 Obsidian 标签页中打开库文件链接** —— 点击 Assistant Hub 中的库文件链接时，直接在 Obsidian 标签页中打开，而不是在内嵌预览面板中打开（默认关闭）。按住 <kbd>Alt</kbd> 点击仍可使用 Hub 内置预览。
 
 ### 库规范规则
 

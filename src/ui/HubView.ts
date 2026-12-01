@@ -1,12 +1,23 @@
-import { ItemView, Notice, WorkspaceLeaf } from 'obsidian';
+import * as crypto from 'crypto';
+import { FileView, ItemView, normalizePath, Notice, OpenViewState, TFile, WorkspaceLeaf } from 'obsidian';
 import { AgyHubManager } from '../core/AgyHubManager';
 import { sanitizeProfile } from '../core/AgyProfile';
+import {
+  buildHubFileLinkBridgeScript,
+  isTrustedHubWebviewUrl,
+  normalizeVaultRoot,
+  parseHubFileLinkBridgeMessage,
+  ResolvedVaultFileLink,
+  resolveVaultFileLink,
+} from '../core/HubFileLink';
 import { t } from '../i18n';
 
 export const ANTIGRAVITY_HUB_VIEW_TYPE = 'antigravity-hub-view';
 
 interface ElectronWebviewElement extends HTMLElement {
   src: string;
+  getURL?: () => string;
+  executeJavaScript?: (code: string, userGesture?: boolean) => Promise<unknown>;
 }
 
 declare global {
@@ -17,6 +28,8 @@ declare global {
 
 export class HubView extends ItemView {
   private webviewEl: ElectronWebviewElement | null = null;
+  private webviewDomReadyListener: (() => void) | null = null;
+  private webviewConsoleMessageListener: ((evt: Event) => void) | null = null;
   private loadingEl: HTMLElement | null = null;
   private retryBtnEl: HTMLButtonElement | null = null;
   private container!: HTMLElement;
@@ -24,6 +37,10 @@ export class HubView extends ItemView {
   private startupTimer: number | null = null;
   private reloadTimer: number | null = null;
   private clickBoundContainer: HTMLElement | null = null;
+  private isWebviewDomReady: boolean = false;
+  private hasInjectedFileLinkBridge: boolean = false;
+  private pendingFileLinkBridgeInjection: boolean = false;
+  private readonly fileLinkBridgePrefix: string = `__OBSIDIAN_AGY_OPEN_FILE__:${crypto.randomBytes(16).toString('hex')}:`;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -35,6 +52,7 @@ export class HubView extends ItemView {
     private getDefaultAgent?: () => string,
     private getAllowUnrestricted?: () => boolean,
     private getProxyUrl?: () => string,
+    private getOpenFileLinksInObsidian?: () => boolean,
   ) {
     super(leaf);
   }
@@ -115,8 +133,8 @@ export class HubView extends ItemView {
       this.startupTimer = null;
     }
     this.clearReloadTimer();
+    this.detachWebview();
     this.container?.empty();
-    this.webviewEl = null;
     this.loadingEl = null;
     this.retryBtnEl = null;
   }
@@ -156,6 +174,195 @@ export class HubView extends ItemView {
   refreshHub(): void {
     if (!this.isClosed) {
       void this.initHub();
+    }
+  }
+
+  syncFileLinkInterception(): void {
+    const webview = this.webviewEl;
+    if (
+      this.isClosed ||
+      !webview ||
+      !this.isWebviewDomReady ||
+      typeof webview.executeJavaScript !== 'function'
+    ) {
+      return;
+    }
+
+    const enabled = this.isOpenFileLinksInObsidianEnabled();
+    if (!enabled && !this.hasInjectedFileLinkBridge && !this.pendingFileLinkBridgeInjection) {
+      return;
+    }
+
+    let currentUrl = '';
+    try {
+      currentUrl =
+        typeof webview.getURL === 'function'
+          ? webview.getURL()
+          : (webview.getAttribute('src') ?? '');
+    } catch {
+      return;
+    }
+    if (!isTrustedHubWebviewUrl(currentUrl, this.hubManager.getHubUrl())) {
+      return;
+    }
+
+    const vaultPath = this.getVaultPath() ?? this.hubManager.getVaultPath() ?? '';
+    const script = buildHubFileLinkBridgeScript({
+      enabled,
+      vaultPath,
+      messagePrefix: this.fileLinkBridgePrefix,
+    });
+    this.pendingFileLinkBridgeInjection = true;
+    try {
+      void Promise.resolve(webview.executeJavaScript(script))
+        .then(() => {
+          if (this.webviewEl === webview && !this.isClosed && this.isWebviewDomReady) {
+            this.hasInjectedFileLinkBridge = true;
+            this.pendingFileLinkBridgeInjection = false;
+          }
+        })
+        .catch(() => {
+          if (this.webviewEl === webview) {
+            this.pendingFileLinkBridgeInjection = false;
+          }
+        });
+    } catch {
+      if (this.webviewEl === webview) {
+        this.pendingFileLinkBridgeInjection = false;
+      }
+    }
+  }
+
+  private isOpenFileLinksInObsidianEnabled(): boolean {
+    return this.getOpenFileLinksInObsidian ? this.getOpenFileLinksInObsidian() : false;
+  }
+
+  private detachWebview(): void {
+    this.isWebviewDomReady = false;
+    this.hasInjectedFileLinkBridge = false;
+    this.pendingFileLinkBridgeInjection = false;
+    if (!this.webviewEl) {
+      return;
+    }
+    if (typeof this.webviewEl.removeEventListener === 'function') {
+      if (this.webviewDomReadyListener) {
+        this.webviewEl.removeEventListener('dom-ready', this.webviewDomReadyListener);
+      }
+      if (this.webviewConsoleMessageListener) {
+        this.webviewEl.removeEventListener('console-message', this.webviewConsoleMessageListener);
+      }
+    }
+    this.webviewDomReadyListener = null;
+    this.webviewConsoleMessageListener = null;
+    this.webviewEl.remove();
+    this.webviewEl = null;
+  }
+
+  private handleWebviewConsoleMessage(evt: Event): void {
+    if (!this.isOpenFileLinksInObsidianEnabled()) {
+      return;
+    }
+
+    const message = (evt as Event & { message?: unknown }).message;
+    if (typeof message !== 'string') {
+      return;
+    }
+
+    const payload = parseHubFileLinkBridgeMessage(message, this.fileLinkBridgePrefix);
+    if (!payload) {
+      return;
+    }
+
+    const vaultPath = this.getVaultPath() ?? this.hubManager.getVaultPath();
+    if (!vaultPath) {
+      return;
+    }
+
+    const resolved = resolveVaultFileLink(payload.uri, vaultPath);
+    if (!resolved) {
+      return;
+    }
+
+    void this.openVaultFileInObsidian(resolved, { newTab: payload.newTab });
+  }
+
+  private findVaultFile(relativePath: string, caseInsensitive: boolean): TFile | null {
+    const normalized = normalizePath(relativePath);
+    const exact = this.app?.vault?.getAbstractFileByPath?.(normalized);
+    if (exact instanceof TFile) {
+      return exact;
+    }
+
+    if (caseInsensitive && typeof this.app?.vault?.getFiles === 'function') {
+      const lower = normalized.toLowerCase();
+      for (const candidate of this.app.vault.getFiles()) {
+        if (candidate.path.toLowerCase() === lower) {
+          return candidate;
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private findOpenFileLeaf(filePath: string): WorkspaceLeaf | null {
+    let matched: WorkspaceLeaf | null = null;
+    const rootSplit = this.app?.workspace?.rootSplit;
+    this.app?.workspace?.iterateAllLeaves?.((leaf) => {
+      if (matched) return;
+      if (rootSplit !== undefined && leaf.getRoot?.() !== rootSplit) {
+        return;
+      }
+      if (leaf.view instanceof FileView) {
+        if (leaf.view.file?.path === filePath) {
+          matched = leaf;
+        }
+        return;
+      }
+      if (leaf.isDeferred) {
+        const deferredStateFile = (leaf.getViewState?.()?.state as { file?: unknown } | undefined)?.file;
+        if (deferredStateFile === filePath) {
+          matched = leaf;
+        }
+      }
+    });
+    return matched;
+  }
+
+  private async openVaultFileInObsidian(
+    resolved: ResolvedVaultFileLink,
+    options: { newTab: boolean },
+  ): Promise<void> {
+    const vaultPath = this.getVaultPath() ?? this.hubManager.getVaultPath() ?? '';
+    const caseInsensitive = normalizeVaultRoot(vaultPath)?.caseInsensitive ?? false;
+    const file = this.findVaultFile(resolved.relativePath, caseInsensitive);
+    if (!file) {
+      new Notice(t('hubView.fileNotFoundNotice', { path: resolved.relativePath }));
+      return;
+    }
+
+    const openState: OpenViewState = { active: true };
+    if (resolved.line !== undefined) {
+      openState.eState = { line: Math.max(0, resolved.line - 1) };
+    } else if (resolved.subpath) {
+      openState.eState = { subpath: `#${resolved.subpath}` };
+    }
+
+    const existingLeaf = !options.newTab ? this.findOpenFileLeaf(file.path) : null;
+    const createdNewTab = !existingLeaf;
+    const targetLeaf = existingLeaf ?? this.app?.workspace?.getLeaf?.('tab');
+    if (!targetLeaf) {
+      return;
+    }
+
+    try {
+      await targetLeaf.openFile(file, openState);
+      void this.app.workspace.revealLeaf(targetLeaf);
+    } catch {
+      if (createdNewTab) {
+        targetLeaf.detach?.();
+      }
+      new Notice(t('hubView.fileNotFoundNotice', { path: resolved.relativePath }));
     }
   }
 
@@ -241,10 +448,7 @@ export class HubView extends ItemView {
     if (this.isClosed) return;
     this.clearReloadTimer();
     this.retryBtnEl = null;
-    if (this.webviewEl) {
-      this.webviewEl.remove();
-      this.webviewEl = null;
-    }
+    this.detachWebview();
     if (!this.loadingEl) {
       this.loadingEl = this.container.createDiv({ cls: 'antigravity-hub-loading' });
     } else {
@@ -258,10 +462,7 @@ export class HubView extends ItemView {
   private renderError(message: string): void {
     if (this.isClosed) return;
     this.clearReloadTimer();
-    if (this.webviewEl) {
-      this.webviewEl.remove();
-      this.webviewEl = null;
-    }
+    this.detachWebview();
     if (!this.loadingEl) {
       this.loadingEl = this.container.createDiv({ cls: 'antigravity-hub-loading' });
     } else {
@@ -284,20 +485,38 @@ export class HubView extends ItemView {
 
     const partition = `persist:antigravity-${sanitizeProfile(this.getProfile())}`;
     if (this.webviewEl && this.webviewEl.getAttribute('partition') !== partition) {
-      this.webviewEl.remove();
-      this.webviewEl = null;
+      this.detachWebview();
     }
 
     if (!this.webviewEl) {
-      this.webviewEl = this.container.createEl('webview', {
+      const webview = this.container.createEl('webview', {
         cls: 'antigravity-hub-webview',
         attr: {
           allowpopups: '',
           partition,
         },
       });
+      this.webviewEl = webview;
+      this.webviewDomReadyListener = () => {
+        if (webview === this.webviewEl && !this.isClosed) {
+          this.isWebviewDomReady = true;
+          this.hasInjectedFileLinkBridge = false;
+          this.pendingFileLinkBridgeInjection = false;
+          this.syncFileLinkInterception();
+        }
+      };
+      this.webviewConsoleMessageListener = (evt: Event) => {
+        if (webview === this.webviewEl && !this.isClosed) {
+          this.handleWebviewConsoleMessage(evt);
+        }
+      };
+      webview.addEventListener('dom-ready', this.webviewDomReadyListener);
+      webview.addEventListener('console-message', this.webviewConsoleMessageListener);
     }
 
+    this.isWebviewDomReady = false;
+    this.hasInjectedFileLinkBridge = false;
+    this.pendingFileLinkBridgeInjection = false;
     this.webviewEl.setAttribute('src', url);
   }
 
@@ -310,10 +529,16 @@ export class HubView extends ItemView {
         void this.initHub();
         return;
       }
+      this.isWebviewDomReady = false;
+      this.hasInjectedFileLinkBridge = false;
+      this.pendingFileLinkBridgeInjection = false;
       this.webviewEl.setAttribute('src', 'about:blank');
       this.reloadTimer = window.setTimeout(() => {
         this.reloadTimer = null;
         if (this.webviewEl && !this.isClosed) {
+          this.isWebviewDomReady = false;
+          this.hasInjectedFileLinkBridge = false;
+          this.pendingFileLinkBridgeInjection = false;
           this.webviewEl.setAttribute('src', targetUrl);
         }
       }, 100);
