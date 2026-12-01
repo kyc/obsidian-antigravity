@@ -94,6 +94,7 @@ Reasoning intensity is part of the model ID itself. `agy` rejects a `--model` ca
 - **Hub profile name** — Data directory under `~/.gemini/`, default `antigravity-obsidian`. This isolates the hub's conversations and projects from your Antigravity IDE and standalone CLI sessions.
 - **Hub port** — Port for the local hub HTTP server. `0` picks a free port dynamically.
 - **Auto-start hub server** — Start the hub daemon when Obsidian loads.
+- **Open vault file links in Obsidian** — Open clicked vault file links from the assistant hub in an Obsidian tab instead of the embedded preview pane (disabled by default). Hold <kbd>Alt</kbd> while clicking to use the hub preview.
 
 ### Vault rules
 

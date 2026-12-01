@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import { ItemView, normalizePath, Notice, OpenViewState, TFile, WorkspaceLeaf } from 'obsidian';
+import { FileView, ItemView, normalizePath, Notice, OpenViewState, TFile, WorkspaceLeaf } from 'obsidian';
 import { AgyHubManager } from '../core/AgyHubManager';
 import { sanitizeProfile } from '../core/AgyProfile';
 import {
@@ -37,7 +37,9 @@ export class HubView extends ItemView {
   private startupTimer: number | null = null;
   private reloadTimer: number | null = null;
   private clickBoundContainer: HTMLElement | null = null;
+  private isWebviewDomReady: boolean = false;
   private hasInjectedFileLinkBridge: boolean = false;
+  private pendingFileLinkBridgeInjection: boolean = false;
   private readonly fileLinkBridgePrefix: string = `__OBSIDIAN_AGY_OPEN_FILE__:${crypto.randomBytes(16).toString('hex')}:`;
 
   constructor(
@@ -176,23 +178,30 @@ export class HubView extends ItemView {
   }
 
   syncFileLinkInterception(): void {
+    const webview = this.webviewEl;
     if (
       this.isClosed ||
-      !this.webviewEl ||
-      typeof this.webviewEl.executeJavaScript !== 'function'
+      !webview ||
+      !this.isWebviewDomReady ||
+      typeof webview.executeJavaScript !== 'function'
     ) {
       return;
     }
 
     const enabled = this.isOpenFileLinksInObsidianEnabled();
-    if (!enabled && !this.hasInjectedFileLinkBridge) {
+    if (!enabled && !this.hasInjectedFileLinkBridge && !this.pendingFileLinkBridgeInjection) {
       return;
     }
 
-    const currentUrl =
-      typeof this.webviewEl.getURL === 'function'
-        ? this.webviewEl.getURL()
-        : (this.webviewEl.getAttribute('src') ?? '');
+    let currentUrl = '';
+    try {
+      currentUrl =
+        typeof webview.getURL === 'function'
+          ? webview.getURL()
+          : (webview.getAttribute('src') ?? '');
+    } catch {
+      return;
+    }
     if (!isTrustedHubWebviewUrl(currentUrl, this.hubManager.getHubUrl())) {
       return;
     }
@@ -203,8 +212,25 @@ export class HubView extends ItemView {
       vaultPath,
       messagePrefix: this.fileLinkBridgePrefix,
     });
-    this.hasInjectedFileLinkBridge = true;
-    void Promise.resolve(this.webviewEl.executeJavaScript(script)).catch(() => undefined);
+    this.pendingFileLinkBridgeInjection = true;
+    try {
+      void Promise.resolve(webview.executeJavaScript(script))
+        .then(() => {
+          if (this.webviewEl === webview && !this.isClosed && this.isWebviewDomReady) {
+            this.hasInjectedFileLinkBridge = true;
+            this.pendingFileLinkBridgeInjection = false;
+          }
+        })
+        .catch(() => {
+          if (this.webviewEl === webview) {
+            this.pendingFileLinkBridgeInjection = false;
+          }
+        });
+    } catch {
+      if (this.webviewEl === webview) {
+        this.pendingFileLinkBridgeInjection = false;
+      }
+    }
   }
 
   private isOpenFileLinksInObsidianEnabled(): boolean {
@@ -212,7 +238,9 @@ export class HubView extends ItemView {
   }
 
   private detachWebview(): void {
+    this.isWebviewDomReady = false;
     this.hasInjectedFileLinkBridge = false;
+    this.pendingFileLinkBridgeInjection = false;
     if (!this.webviewEl) {
       return;
     }
@@ -285,10 +313,17 @@ export class HubView extends ItemView {
       if (rootSplit !== undefined && leaf.getRoot?.() !== rootSplit) {
         return;
       }
-      const viewFile = (leaf.view as { file?: { path?: string } } | null)?.file;
-      const deferredStateFile = (leaf.getViewState?.()?.state as { file?: unknown } | undefined)?.file;
-      if (viewFile?.path === filePath || deferredStateFile === filePath) {
-        matched = leaf;
+      if (leaf.view instanceof FileView) {
+        if (leaf.view.file?.path === filePath) {
+          matched = leaf;
+        }
+        return;
+      }
+      if (leaf.isDeferred) {
+        const deferredStateFile = (leaf.getViewState?.()?.state as { file?: unknown } | undefined)?.file;
+        if (deferredStateFile === filePath) {
+          matched = leaf;
+        }
       }
     });
     return matched;
@@ -313,9 +348,9 @@ export class HubView extends ItemView {
       openState.eState = { subpath: `#${resolved.subpath}` };
     }
 
-    const targetLeaf =
-      (!options.newTab ? this.findOpenFileLeaf(file.path) : null) ??
-      this.app?.workspace?.getLeaf?.('tab');
+    const existingLeaf = !options.newTab ? this.findOpenFileLeaf(file.path) : null;
+    const createdNewTab = !existingLeaf;
+    const targetLeaf = existingLeaf ?? this.app?.workspace?.getLeaf?.('tab');
     if (!targetLeaf) {
       return;
     }
@@ -324,6 +359,9 @@ export class HubView extends ItemView {
       await targetLeaf.openFile(file, openState);
       void this.app.workspace.revealLeaf(targetLeaf);
     } catch {
+      if (createdNewTab) {
+        targetLeaf.detach?.();
+      }
       new Notice(t('hubView.fileNotFoundNotice', { path: resolved.relativePath }));
     }
   }
@@ -461,7 +499,9 @@ export class HubView extends ItemView {
       this.webviewEl = webview;
       this.webviewDomReadyListener = () => {
         if (webview === this.webviewEl && !this.isClosed) {
+          this.isWebviewDomReady = true;
           this.hasInjectedFileLinkBridge = false;
+          this.pendingFileLinkBridgeInjection = false;
           this.syncFileLinkInterception();
         }
       };
@@ -474,6 +514,9 @@ export class HubView extends ItemView {
       webview.addEventListener('console-message', this.webviewConsoleMessageListener);
     }
 
+    this.isWebviewDomReady = false;
+    this.hasInjectedFileLinkBridge = false;
+    this.pendingFileLinkBridgeInjection = false;
     this.webviewEl.setAttribute('src', url);
   }
 
@@ -486,10 +529,16 @@ export class HubView extends ItemView {
         void this.initHub();
         return;
       }
+      this.isWebviewDomReady = false;
+      this.hasInjectedFileLinkBridge = false;
+      this.pendingFileLinkBridgeInjection = false;
       this.webviewEl.setAttribute('src', 'about:blank');
       this.reloadTimer = window.setTimeout(() => {
         this.reloadTimer = null;
         if (this.webviewEl && !this.isClosed) {
+          this.isWebviewDomReady = false;
+          this.hasInjectedFileLinkBridge = false;
+          this.pendingFileLinkBridgeInjection = false;
           this.webviewEl.setAttribute('src', targetUrl);
         }
       }, 100);

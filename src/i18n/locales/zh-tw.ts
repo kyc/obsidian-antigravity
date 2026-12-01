@@ -61,7 +61,7 @@ const zhTw: LocaleDictionary = {
   'settings.autoStartName': '自動啟動 Hub 服務',
   'settings.autoStartDesc': '在 Obsidian 啟動時自動執行 Antigravity Hub 背景服務',
   'settings.openFileLinksInObsidianName': '在 Obsidian 分頁中開啟庫檔案連結',
-  'settings.openFileLinksInObsidianDesc': '點擊 Assistant Hub 中的庫檔案連結時，直接在 Obsidian 分頁中開啟，而不是在右側內嵌面板中預覽。按住 Alt 點擊仍可使用 Hub 內建預覽。',
+  'settings.openFileLinksInObsidianDesc': '點擊 Assistant Hub 中的庫檔案連結時，直接在 Obsidian 分頁中開啟，而不是在內嵌預覽面板中開啟。按住 Alt 點擊仍可使用 Hub 內建預覽。',
   'settings.groupRules': '庫規範規則',
   'settings.rulesEnableName': '維護庫規範規則檔案',
   'settings.rulesEnableDesc': '自動建立並注入針對 Obsidian 規範的規則檔案（預設 AGENTS.md）',

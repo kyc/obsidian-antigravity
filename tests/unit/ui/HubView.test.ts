@@ -1,4 +1,4 @@
-import { App, Notice, TFile, TFolder, WorkspaceLeaf } from 'obsidian';
+import { App, FileView, Notice, TFile, TFolder, WorkspaceLeaf } from 'obsidian';
 import { AgyHubManager } from '../../../src/core/AgyHubManager';
 import { ANTIGRAVITY_HUB_VIEW_TYPE, HubView } from '../../../src/ui/HubView';
 
@@ -686,23 +686,35 @@ describe('HubView', () => {
       expect(mockApp.workspace.revealLeaf).toHaveBeenCalledWith(tabLeaf);
     });
 
-    it('reuses an existing main-workspace leaf unless newTab is true, and supports heading subpaths', async () => {
+    it('reuses an existing main-workspace FileView leaf unless newTab is true, ignores auxiliary views, and supports heading subpaths', async () => {
       const noteFile = new TFile('Guide.md');
       mockApp.vault.getAbstractFileByPath = jest.fn().mockReturnValue(noteFile);
 
+      const sidebarView = new FileView(mockLeaf as WorkspaceLeaf);
+      sidebarView.file = noteFile;
       const sidebarLeaf = {
-        view: { file: noteFile },
+        view: sidebarView,
         getRoot: () => ({ id: 'right-sidebar' }),
         openFile: jest.fn().mockResolvedValue(undefined),
       };
+      const auxiliaryLeaf = {
+        view: { file: noteFile, getViewType: () => 'localgraph' },
+        isDeferred: false,
+        getRoot: () => mockApp.workspace.rootSplit,
+        getViewState: () => ({ type: 'localgraph', state: { file: 'Guide.md' } }),
+        openFile: jest.fn().mockResolvedValue(undefined),
+      };
+      const mainView = new FileView(mockLeaf as WorkspaceLeaf);
+      mainView.file = noteFile;
       const mainLeaf = {
-        view: { file: noteFile },
+        view: mainView,
         getRoot: () => mockApp.workspace.rootSplit,
         openFile: jest.fn().mockResolvedValue(undefined),
       };
       const newTabLeaf = { openFile: jest.fn().mockResolvedValue(undefined), getRoot: () => mockApp.workspace.rootSplit };
       mockApp.workspace.iterateAllLeaves = jest.fn((cb: (leaf: any) => void) => {
         cb(sidebarLeaf);
+        cb(auxiliaryLeaf);
         cb(mainLeaf);
       });
       mockApp.workspace.getLeaf = jest.fn().mockReturnValue(newTabLeaf);
@@ -716,6 +728,7 @@ describe('HubView', () => {
       });
       await Promise.resolve();
       expect(sidebarLeaf.openFile).not.toHaveBeenCalled();
+      expect(auxiliaryLeaf.openFile).not.toHaveBeenCalled();
       expect(mainLeaf.openFile).toHaveBeenCalledWith(noteFile, { active: true, eState: { subpath: '#Overview' } });
       expect(mockApp.workspace.getLeaf).not.toHaveBeenCalled();
 
@@ -809,9 +822,11 @@ describe('HubView', () => {
 
       const deferredLeaf = {
         view: { getViewType: () => 'markdown' },
+        isDeferred: true,
         getRoot: () => mockApp.workspace.rootSplit,
         getViewState: () => ({ type: 'markdown', state: { file: 'Deferred.md' } }),
         openFile: jest.fn().mockRejectedValueOnce(new Error('cannot open')).mockResolvedValueOnce(undefined),
+        detach: jest.fn(),
       };
       mockApp.workspace.iterateAllLeaves = jest.fn((cb: (leaf: any) => void) => cb(deferredLeaf));
 
@@ -828,7 +843,59 @@ describe('HubView', () => {
 
       expect(mockApp.workspace.getLeaf).not.toHaveBeenCalled();
       expect(deferredLeaf.openFile).toHaveBeenCalledTimes(1);
+      expect(deferredLeaf.detach).not.toHaveBeenCalled();
       expect(Notice).toHaveBeenCalledTimes(1);
+    });
+
+    it('detaches newly created tab if openFile rejects', async () => {
+      const noteFile = new TFile('Broken.md');
+      mockApp.vault.getAbstractFileByPath = jest.fn().mockReturnValue(noteFile);
+
+      const failingNewLeaf = {
+        openFile: jest.fn().mockRejectedValue(new Error('disk error')),
+        detach: jest.fn(),
+      };
+      mockApp.workspace.getLeaf = jest.fn().mockReturnValue(failingNewLeaf);
+
+      const { webview, emit } = await mountBridgeHubView();
+      emit('dom-ready');
+      const prefix = extractBridgePrefix(webview.executeJavaScript.mock.calls[0][0]);
+
+      (Notice as unknown as jest.Mock).mockClear();
+      emit('console-message', {
+        message: `${prefix}${JSON.stringify({ uri: 'file:///mock/vault/Broken.md', newTab: true })}`,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(failingNewLeaf.openFile).toHaveBeenCalledTimes(1);
+      expect(failingNewLeaf.detach).toHaveBeenCalledTimes(1);
+      expect(Notice).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards syncFileLinkInterception before dom-ready and catches synchronous webview throws', async () => {
+      const throwingGetUrl = jest.fn(() => {
+        throw new Error('The WebView must be attached to the DOM and the dom-ready event emitted before this method can be called.');
+      });
+      const { view, webview, emit } = await mountBridgeHubView({ getUrl: throwingGetUrl });
+
+      // Before dom-ready: returns early without touching getURL or executeJavaScript
+      expect(() => view.syncFileLinkInterception()).not.toThrow();
+      expect(throwingGetUrl).not.toHaveBeenCalled();
+      expect(webview.executeJavaScript).not.toHaveBeenCalled();
+
+      // Synchronous getURL() throw after dom-ready is caught
+      emit('dom-ready');
+      expect(throwingGetUrl).toHaveBeenCalledTimes(1);
+      expect(webview.executeJavaScript).not.toHaveBeenCalled();
+
+      // Synchronous executeJavaScript() throw is caught and does not mark bridge as injected
+      throwingGetUrl.mockReturnValue('http://127.0.0.1:4096/c/conv-1');
+      webview.executeJavaScript = jest.fn(() => {
+        throw new Error('WebView destroyed');
+      });
+      expect(() => view.syncFileLinkInterception()).not.toThrow();
+      expect(webview.executeJavaScript).toHaveBeenCalledTimes(1);
     });
 
     it('skips guest injection when disabled by default and injects only once enabled', async () => {

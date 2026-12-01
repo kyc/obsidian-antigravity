@@ -27,7 +27,12 @@ function safeDecode(segment: string): string {
  * Self-contained pure function shared between host validation and the
  * `<webview>` guest bridge (serialized via `.toString()`). Must not reference
  * any outer bindings so it remains standalone after minification.
+ *
+ * Note: Trailing-slash directory URIs are filtered here; slashless directory
+ * URIs cannot be distinguished from extensionless files in the guest without
+ * filesystem access and are safely rejected as non-`TFile` on the host.
  */
+/* istanbul ignore next */
 function extractVaultRelativePath(
   rawUri: string,
   vaultPrefix: string,
@@ -169,15 +174,21 @@ export function parseFileLinkFragment(rawFragment: string): {
     return {};
   }
 
-  const lineMatch = /^L?(\d+)(?:[:C]\d+)?(?:-L?(\d+)(?:[:C]\d+)?)?$/i.exec(stripped);
+  const lineMatch = /^(?:L(\d+)(?:[:C]\d+)?(?:-L?(\d+)(?:[:C]\d+)?)?|(\d+):\d+(?:-(\d+)(?::\d+)?)?)$/i.exec(
+    stripped,
+  );
   if (lineMatch) {
-    const start = Number.parseInt(lineMatch[1], 10);
+    const startRaw = lineMatch[1] ?? lineMatch[3];
+    const endRaw = lineMatch[2] ?? lineMatch[4];
+    const start = Number.parseInt(startRaw, 10);
     if (Number.isInteger(start) && start >= 1) {
-      const end = lineMatch[2] ? Number.parseInt(lineMatch[2], 10) : undefined;
-      if (end !== undefined && Number.isInteger(end) && end >= start) {
+      if (endRaw === undefined) {
+        return { line: start };
+      }
+      const end = Number.parseInt(endRaw, 10);
+      if (Number.isInteger(end) && end >= start) {
         return { line: start, endLine: end };
       }
-      return { line: start };
     }
   }
 
@@ -246,18 +257,12 @@ export function buildHubFileLinkBridgeScript(options: {
       ? rawTarget
       : (rawTarget && rawTarget.parentElement);
     if (!targetEl || typeof targetEl.closest !== 'function') return;
-    var el = targetEl.closest('[data-uri], a[href]');
+    var el = targetEl.closest('button[data-uri], a[data-uri], [role="button"][data-uri], a[href]');
     if (!el || el.getAttribute('data-testid') === 'comment-pill') return;
 
-    var rawUri = null;
-    if (el.hasAttribute('data-uri')) {
-      var tag = el.tagName;
-      var role = el.getAttribute('role');
-      if (tag !== 'BUTTON' && tag !== 'A' && role !== 'button') return;
-      rawUri = el.getAttribute('data-uri');
-    } else {
-      rawUri = el.getAttribute('href');
-    }
+    var rawUri = el.hasAttribute('data-uri')
+      ? el.getAttribute('data-uri')
+      : el.getAttribute('href');
 
     if (!extractRelPath(rawUri, state.vaultPrefix, state.caseInsensitive)) return;
 

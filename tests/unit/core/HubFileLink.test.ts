@@ -39,13 +39,18 @@ describe('HubFileLink', () => {
   });
 
   describe('parseFileLinkFragment', () => {
-    it('parses line, range, column, and heading subpaths', () => {
+    it('parses line, range, column, and heading subpaths without misreading numeric or date headings', () => {
       expect(parseFileLinkFragment('')).toEqual({});
       expect(parseFileLinkFragment('#L12')).toEqual({ line: 12 });
       expect(parseFileLinkFragment('#L12-L34')).toEqual({ line: 12, endLine: 34 });
       expect(parseFileLinkFragment('#L12:5')).toEqual({ line: 12 });
       expect(parseFileLinkFragment('#L12C3-L14C9')).toEqual({ line: 12, endLine: 14 });
+      expect(parseFileLinkFragment('#12:5')).toEqual({ line: 12 });
+      expect(parseFileLinkFragment('#12:5-14:9')).toEqual({ line: 12, endLine: 14 });
       expect(parseFileLinkFragment('#Section%20One')).toEqual({ subpath: 'Section One' });
+      expect(parseFileLinkFragment('#2026')).toEqual({ subpath: '2026' });
+      expect(parseFileLinkFragment('#2026-11')).toEqual({ subpath: '2026-11' });
+      expect(parseFileLinkFragment('#L20-L10')).toEqual({ subpath: 'L20-L10' });
     });
   });
 
@@ -116,12 +121,21 @@ describe('HubFileLink', () => {
         getAttribute: (name: string) => (name in attrs ? attrs[name] : null),
         hasAttribute: (name: string) => name in attrs,
         closest: (selector: string) => {
-          const wantDataUri = selector.includes('[data-uri]');
-          const wantAnchorHref = selector.includes('a[href]');
+          const selectors = selector.split(',').map((s) => s.trim());
           let cur: any = el;
           while (cur) {
-            if (wantDataUri && cur.hasAttribute('data-uri')) return cur;
-            if (wantAnchorHref && cur.tagName === 'A' && cur.hasAttribute('href')) return cur;
+            for (const part of selectors) {
+              if (part === 'button[data-uri]' && cur.tagName === 'BUTTON' && cur.hasAttribute('data-uri')) return cur;
+              if (part === 'a[data-uri]' && cur.tagName === 'A' && cur.hasAttribute('data-uri')) return cur;
+              if (
+                part === '[role="button"][data-uri]' &&
+                cur.getAttribute('role') === 'button' &&
+                cur.hasAttribute('data-uri')
+              ) {
+                return cur;
+              }
+              if (part === 'a[href]' && cur.tagName === 'A' && cur.hasAttribute('href')) return cur;
+            }
             cur = cur.parentElement;
           }
           return null;
@@ -199,6 +213,17 @@ describe('HubFileLink', () => {
         newTab: true,
       });
 
+      const nestedSpanInAnchor = makeEl(
+        'span',
+        { 'data-uri': 'file:///C:/Users/Alice/Vault/Ignored.md' },
+        anchor,
+      );
+      expect(sandbox.dispatch('click', nestedSpanInAnchor).preventDefault).toHaveBeenCalledTimes(1);
+      expect(parseHubFileLinkBridgeMessage(sandbox.consoleInfos[3], prefix)).toEqual({
+        uri: 'file:///C:/Users/Alice/Vault/Sub/Doc.md',
+        newTab: false,
+      });
+
       expect(sandbox.dispatch('click', pill, { altKey: true }).preventDefault).not.toHaveBeenCalled();
       expect(
         sandbox.dispatch('click', makeEl('span', { role: 'button', 'data-testid': 'comment-pill', 'data-uri': 'file:///C:/Users/Alice/Vault/Note.md' })).preventDefault,
@@ -207,7 +232,7 @@ describe('HubFileLink', () => {
       expect(sandbox.dispatch('click', makeEl('button', { 'data-uri': 'file:///C:/Users/Alice/.gemini/antigravity/brain/plan.md' })).preventDefault).not.toHaveBeenCalled();
       expect(sandbox.dispatch('click', makeEl('a', { href: 'file:///C:/Users/Alice/Vault/.obsidian/app.json' })).preventDefault).not.toHaveBeenCalled();
       expect(sandbox.dispatch('click', makeEl('a', { href: 'https://obsidian.md' })).preventDefault).not.toHaveBeenCalled();
-      expect(sandbox.consoleInfos).toHaveLength(3);
+      expect(sandbox.consoleInfos).toHaveLength(4);
 
       sandbox.run(
         buildHubFileLinkBridgeScript({
