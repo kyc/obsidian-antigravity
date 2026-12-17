@@ -49,8 +49,8 @@ export class HubView extends ItemView {
     private getVaultPath: () => string | null,
     private getPreferredPort: () => number,
     private getProfile: () => string,
-    private getDefaultAgent?: () => string,
-    private getAllowUnrestricted?: () => boolean,
+    private _getDefaultAgent?: () => string,
+    private _getAllowUnrestricted?: () => boolean,
     private getProxyUrl?: () => string,
     private getOpenFileLinksInObsidian?: () => boolean,
   ) {
@@ -367,10 +367,8 @@ export class HubView extends ItemView {
   }
 
   private isHubConfigMatching(vaultPath: string, executable?: string | null): boolean {
-    const allowUnrestricted = this.getAllowUnrestricted ? this.getAllowUnrestricted() : false;
     const profile = this.getProfile();
     const proxyUrl = this.getProxyUrl ? this.getProxyUrl() : '';
-    const defaultAgent = this.getDefaultAgent ? this.getDefaultAgent() : '';
     const preferredPort = this.getPreferredPort();
 
     return (
@@ -379,9 +377,7 @@ export class HubView extends ItemView {
         executable: executable ?? this.getAgyExecutable() ?? '',
         profile,
         vaultPath,
-        dangerouslySkipPermissions: allowUnrestricted,
         proxyUrl,
-        defaultAgent,
         preferredPort,
       })
     );
@@ -411,7 +407,6 @@ export class HubView extends ItemView {
       return;
     }
 
-    const allowUnrestricted = this.getAllowUnrestricted ? this.getAllowUnrestricted() : false;
     const profile = this.getProfile();
     const proxyUrl = this.getProxyUrl ? this.getProxyUrl() : '';
 
@@ -430,8 +425,8 @@ export class HubView extends ItemView {
         vaultPath,
         this.getPreferredPort(),
         profile,
-        this.getDefaultAgent ? this.getDefaultAgent() : undefined,
-        allowUnrestricted,
+        undefined,
+        false,
         proxyUrl,
       );
       if (!this.isClosed) {

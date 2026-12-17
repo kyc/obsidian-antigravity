@@ -194,7 +194,7 @@ describe('AgyHubManager', () => {
       spawnSpy.mockRestore();
     });
 
-    it('passes --agent flag when defaultAgent is specified', async () => {
+    it('launches hub with only --hub-compatible flags and omits --project, --agent, and --dangerously-skip-permissions', async () => {
       const childProcess = require('child_process');
       const spawnSpy = jest.spyOn(childProcess, 'spawn').mockImplementation(() => {
         const fakeChild = {
@@ -205,56 +205,21 @@ describe('AgyHubManager', () => {
       });
       jest.spyOn(hubManager as unknown as { waitForPort: () => Promise<boolean> }, 'waitForPort').mockResolvedValue(true);
 
-      await hubManager.startHub('/bin/agy', '/test/vault', 42500, 'test-profile', 'omarchy-vault');
+      await hubManager.startHub('/bin/agy', '/test/vault', 42500, 'test-profile', 'omarchy-vault', true);
 
-      expect(spawnSpy).toHaveBeenCalledWith(
-        '/bin/agy',
-        expect.arrayContaining(['--agent=omarchy-vault', '--hub-port=42500', '--add-dir=/test/vault']),
-        expect.any(Object),
-      );
-
-      spawnSpy.mockRestore();
-    });
-
-    it('passes --dangerously-skip-permissions when dangerouslySkipPermissions is true', async () => {
-      const childProcess = require('child_process');
-      const spawnSpy = jest.spyOn(childProcess, 'spawn').mockImplementation(() => {
-        const fakeChild = {
-          on: jest.fn(),
-          kill: jest.fn(),
-        };
-        return fakeChild;
-      });
-      jest.spyOn(hubManager as unknown as { waitForPort: () => Promise<boolean> }, 'waitForPort').mockResolvedValue(true);
-
-      await hubManager.startHub('/bin/agy', '/test/vault', 42500, 'test-profile', undefined, true);
-
-      expect(spawnSpy).toHaveBeenCalledWith(
-        '/bin/agy',
-        expect.arrayContaining(['--dangerously-skip-permissions', '--hub-port=42500', '--add-dir=/test/vault']),
-        expect.any(Object),
-      );
-      expect(hubManager.getDangerouslySkipPermissions()).toBe(true);
-
-      spawnSpy.mockRestore();
-    });
-
-    it('omits --dangerously-skip-permissions when dangerouslySkipPermissions is false', async () => {
-      const childProcess = require('child_process');
-      const spawnSpy = jest.spyOn(childProcess, 'spawn').mockImplementation(() => {
-        const fakeChild = {
-          on: jest.fn(),
-          kill: jest.fn(),
-        };
-        return fakeChild;
-      });
-      jest.spyOn(hubManager as unknown as { waitForPort: () => Promise<boolean> }, 'waitForPort').mockResolvedValue(true);
-
-      await hubManager.startHub('/bin/agy', '/test/vault', 42500, 'test-profile', undefined, false);
-
-      const spawnArgs = spawnSpy.mock.calls[0][1];
+      expect(spawnSpy).toHaveBeenCalledTimes(1);
+      const spawnArgs = spawnSpy.mock.calls[0][1] as string[];
+      expect(spawnArgs).toEqual([
+        '--hub',
+        '--hub-port=42500',
+        '--app_data_dir=test-profile',
+        '--add-dir=/test/vault',
+      ]);
+      expect(spawnArgs.some((arg) => arg.startsWith('--project'))).toBe(false);
+      expect(spawnArgs.some((arg) => arg.startsWith('--agent'))).toBe(false);
       expect(spawnArgs).not.toContain('--dangerously-skip-permissions');
       expect(hubManager.getDangerouslySkipPermissions()).toBe(false);
+      expect(hubManager.getDefaultAgent()).toBe('');
 
       spawnSpy.mockRestore();
     });
@@ -386,7 +351,7 @@ describe('AgyHubManager', () => {
       spawnSpy.mockRestore();
     });
 
-    it('restarts hub when defaultAgent, preferredPort, or executable changes and reports config drift', async () => {
+    it('restarts hub when preferredPort or executable changes and ignores task-only defaultAgent/dangerouslySkipPermissions drift', async () => {
       const childProcess = require('child_process');
       const spawnSpy = jest.spyOn(childProcess, 'spawn').mockReturnValue({
         on: jest.fn(),
@@ -399,7 +364,6 @@ describe('AgyHubManager', () => {
 
       await hubManager.startHub('/bin/agy', '/test/vault', 42510, 'cfg-profile', 'agent-a', false, '');
       expect(hubManager.getExecutable()).toBe('/bin/agy');
-      expect(hubManager.getDefaultAgent()).toBe('agent-a');
       expect(hubManager.getPreferredPort()).toBe(42510);
       expect(
         hubManager.hasConfigDrift({
@@ -412,38 +376,38 @@ describe('AgyHubManager', () => {
           preferredPort: 42510,
         }),
       ).toBe(false);
+      // Task-only settings must not report drift or restart the running hub
+      expect(
+        hubManager.hasConfigDrift({
+          executable: '/bin/agy',
+          profile: 'cfg-profile',
+          vaultPath: '/test/vault',
+          dangerouslySkipPermissions: true,
+          proxyUrl: '',
+          defaultAgent: 'agent-b',
+          preferredPort: 42510,
+        }),
+      ).toBe(false);
       expect(
         hubManager.hasConfigDrift({
           executable: '/opt/agy-v2/agy',
           profile: 'cfg-profile',
           vaultPath: '/test/vault',
-          dangerouslySkipPermissions: false,
           proxyUrl: '',
-          defaultAgent: 'agent-a',
-          preferredPort: 42510,
-        }),
-      ).toBe(true);
-      expect(
-        hubManager.hasConfigDrift({
-          profile: 'cfg-profile',
-          vaultPath: '/test/vault',
-          dangerouslySkipPermissions: false,
-          proxyUrl: '',
-          defaultAgent: 'agent-b',
           preferredPort: 42510,
         }),
       ).toBe(true);
 
-      await hubManager.startHub('/bin/agy', '/test/vault', 42510, 'cfg-profile', 'agent-b', false, '');
-      expect(stopSpy).toHaveBeenCalledTimes(1);
-      expect(hubManager.getDefaultAgent()).toBe('agent-b');
+      // Changing only defaultAgent/dangerouslySkipPermissions hits the fast path without restarting
+      await hubManager.startHub('/bin/agy', '/test/vault', 42510, 'cfg-profile', 'agent-b', true, '');
+      expect(stopSpy).not.toHaveBeenCalled();
 
       await hubManager.startHub('/bin/agy', '/test/vault', 42511, 'cfg-profile', 'agent-b', false, '');
-      expect(stopSpy).toHaveBeenCalledTimes(2);
+      expect(stopSpy).toHaveBeenCalledTimes(1);
       expect(hubManager.getPreferredPort()).toBe(42511);
 
       await hubManager.startHub('/opt/agy-v2/agy', '/test/vault', 42511, 'cfg-profile', 'agent-b', false, '');
-      expect(stopSpy).toHaveBeenCalledTimes(3);
+      expect(stopSpy).toHaveBeenCalledTimes(2);
       expect(hubManager.getExecutable()).toBe('/opt/agy-v2/agy');
 
       spawnSpy.mockRestore();

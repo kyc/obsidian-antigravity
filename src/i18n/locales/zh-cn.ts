@@ -50,7 +50,7 @@ const zhCn: LocaleDictionary = {
   'settings.modelClaudeOpus': 'Claude Opus 4.6（Thinking）',
   'settings.modelGptOss': 'GPT-OSS 120B（中等思考）',
   'settings.agentName': '默认 Agent',
-  'settings.agentDesc': '会话和 Assistant Hub 默认使用的自定义 Agent（例如 omarchy-vault）',
+  'settings.agentDesc': '执行库任务时默认使用的自定义 Agent（例如 omarchy-vault）',
   'settings.agentPlaceholder': '例如 omarchy-vault',
   'settings.groupHub': 'Assistant Hub',
   'settings.hubProfileName': 'Hub 配置目录名',
@@ -69,7 +69,7 @@ const zhCn: LocaleDictionary = {
   'settings.rulesPathDesc': '规则文件相对于库根目录的路径',
   'settings.groupTasks': '库任务与安全',
   'settings.allowUnrestrictedName': '允许无限制执行任务',
-  'settings.allowUnrestrictedDesc': '传递 --dangerously-skip-permissions 参数以自动批准工具调用，无需手动确认。该开关同时作用于后台任务（无头执行）与 Assistant Web Hub（交互式会话），两者首次使用时各自需要一次确认。禁用此项将在无头模式下拦截危险操作。修改此设置会重启 Hub 并终止当前会话。',
+  'settings.allowUnrestrictedDesc': '为无头库任务传递 --dangerously-skip-permissions 参数以自动批准工具调用，无需手动确认。禁用此项将在无头模式下拦截危险操作。Assistant Web Hub 的工具权限在 Hub 界面内单独管理。',
 
   // Hub View
   'hubView.displayText': 'Antigravity Hub',

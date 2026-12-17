@@ -21,9 +21,7 @@ interface InFlightHubStart {
   executable: string;
   profile: string;
   vaultPath: string;
-  dangerouslySkipPermissions: boolean;
   proxyUrl: string;
-  defaultAgent: string;
   preferredPort: number;
   promise: Promise<string>;
 }
@@ -32,7 +30,7 @@ export interface HubRunningConfig {
   executable?: string;
   profile: string;
   vaultPath: string;
-  dangerouslySkipPermissions: boolean;
+  dangerouslySkipPermissions?: boolean;
   proxyUrl?: string;
   defaultAgent?: string;
   preferredPort?: number;
@@ -129,20 +127,17 @@ export class AgyHubManager {
     vaultPath: string,
     preferredPort: number = 0,
     profile: string = 'antigravity-obsidian',
-    defaultAgent?: string,
-    dangerouslySkipPermissions: boolean = false,
+    _defaultAgent?: string,
+    _dangerouslySkipPermissions: boolean = false,
     proxyUrl?: string,
   ): Promise<string> {
     const safeProfile = sanitizeProfile(profile);
     const safeProxyUrl = proxyUrl?.trim() || '';
-    const safeAgent = defaultAgent?.trim() || '';
     const targetConfig: HubRunningConfig = {
       executable: agyExecutable,
       profile: safeProfile,
       vaultPath,
-      dangerouslySkipPermissions,
       proxyUrl: safeProxyUrl,
-      defaultAgent: safeAgent,
       preferredPort,
     };
 
@@ -197,17 +192,8 @@ export class AgyHubManager {
         '--hub',
         `--hub-port=${port}`,
         `--app_data_dir=${safeProfile}`,
-        `--project=${projectId}`,
         `--add-dir=${vaultPath}`,
       ];
-
-      if (dangerouslySkipPermissions) {
-        args.push('--dangerously-skip-permissions');
-      }
-
-      if (safeAgent) {
-        args.push(`--agent=${safeAgent}`);
-      }
 
       const proxyEnv = AgyProcess.formatProxyEnv(safeProxyUrl);
       const env: Record<string, string> = {
@@ -232,7 +218,7 @@ export class AgyHubManager {
           port,
           profile: safeProfile,
           vaultPath,
-          dangerouslySkipPermissions,
+          dangerouslySkipPermissions: false,
           startedAt: Date.now(),
         }, this.homeDir);
       }
@@ -409,9 +395,9 @@ export class AgyHubManager {
         this.currentProfile = safeProfile;
         this.currentProjectId = projectId;
         this.vaultPath = vaultPath;
-        this.currentDangerouslySkipPermissions = dangerouslySkipPermissions;
+        this.currentDangerouslySkipPermissions = false;
         this.currentProxyUrl = safeProxyUrl;
-        this.currentDefaultAgent = safeAgent;
+        this.currentDefaultAgent = '';
         this.currentPreferredPort = preferredPort;
         this.bootstrapToken = capturedBootstrapToken;
 
@@ -437,9 +423,7 @@ export class AgyHubManager {
       executable: agyExecutable,
       profile: safeProfile,
       vaultPath,
-      dangerouslySkipPermissions,
       proxyUrl: safeProxyUrl,
-      defaultAgent: safeAgent,
       preferredPort,
       promise: startPromise,
     };
@@ -554,7 +538,6 @@ export class AgyHubManager {
   matchesRunningConfig(config: HubRunningConfig): boolean {
     const safeProfile = sanitizeProfile(config.profile);
     const safeProxyUrl = config.proxyUrl?.trim() || '';
-    const safeAgent = config.defaultAgent?.trim() || '';
     const preferredPort = config.preferredPort ?? 0;
 
     return (
@@ -565,9 +548,7 @@ export class AgyHubManager {
         this.currentExecutable === config.executable) &&
       this.currentProfile === safeProfile &&
       this.vaultPath === config.vaultPath &&
-      this.currentDangerouslySkipPermissions === config.dangerouslySkipPermissions &&
       this.currentProxyUrl === safeProxyUrl &&
-      this.currentDefaultAgent === safeAgent &&
       this.currentPreferredPort === preferredPort &&
       (preferredPort <= 0 || this.port === preferredPort)
     );
@@ -577,16 +558,13 @@ export class AgyHubManager {
     if (!this.inFlightStart) return false;
     const safeProfile = sanitizeProfile(config.profile);
     const safeProxyUrl = config.proxyUrl?.trim() || '';
-    const safeAgent = config.defaultAgent?.trim() || '';
     const preferredPort = config.preferredPort ?? 0;
 
     return (
       (config.executable === undefined || this.inFlightStart.executable === config.executable) &&
       this.inFlightStart.profile === safeProfile &&
       this.inFlightStart.vaultPath === config.vaultPath &&
-      this.inFlightStart.dangerouslySkipPermissions === config.dangerouslySkipPermissions &&
       this.inFlightStart.proxyUrl === safeProxyUrl &&
-      this.inFlightStart.defaultAgent === safeAgent &&
       this.inFlightStart.preferredPort === preferredPort
     );
   }

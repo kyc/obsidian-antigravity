@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../../src/types';
 import { ANTIGRAVITY_HUB_VIEW_TYPE, HubView } from '../../src/ui/HubView';
 import { VaultContext } from '../../src/core/VaultContext';
 import { VaultTaskRunner } from '../../src/core/VaultTaskRunner';
+import { ConfirmModal } from '../../src/ui/ConfirmModal';
 import { ResultModal } from '../../src/ui/ResultModal';
 
 describe('AntigravityPlugin lifecycle and settings synchronization', () => {
@@ -47,14 +48,15 @@ describe('AntigravityPlugin lifecycle and settings synchronization', () => {
       mgr.currentPreferredPort = overrides?.preferredPort ?? 0;
     }
 
-    it('stops running unrestricted hub and refreshes open HubView when allowUnrestrictedTasks is turned off', async () => {
+    it('does not restart running hub when allowUnrestrictedTasks or defaultAgent changes, while still resetting unrestricted confirmation', async () => {
+      jest.spyOn(plugin.resolver, 'resolve').mockReturnValue('/bin/agy');
       plugin.settings = {
         ...DEFAULT_SETTINGS,
         allowUnrestrictedTasks: true,
         unrestrictedConfirmed: true,
         hubUnrestrictedConfirmed: true,
       };
-      simulateRunningHub({ dangerouslySkipPermissions: true });
+      simulateRunningHub({ executable: '/bin/agy' });
 
       const hubView = new HubView(
         { app } as unknown as WorkspaceLeaf,
@@ -70,17 +72,18 @@ describe('AntigravityPlugin lifecycle and settings synchronization', () => {
       );
       const stopSpy = jest.spyOn(plugin.hubManager, 'stopHub');
 
-      // Turn off unrestricted tasks
+      // Turn off unrestricted tasks and change defaultAgent
       plugin.settings.allowUnrestrictedTasks = false;
+      plugin.settings.defaultAgent = 'omarchy-vault';
       await plugin.saveSettings();
 
       expect(plugin.settings.unrestrictedConfirmed).toBe(false);
       expect(plugin.settings.hubUnrestrictedConfirmed).toBe(false);
-      expect(stopSpy).toHaveBeenCalledTimes(1);
-      expect(refreshSpy).toHaveBeenCalledTimes(1);
+      expect(stopSpy).not.toHaveBeenCalled();
+      expect(refreshSpy).not.toHaveBeenCalled();
     });
 
-    it('stops and refreshes hub when hubProfile, proxyUrl, hubPort, or defaultAgent changes', async () => {
+    it('stops and refreshes hub when hubProfile, proxyUrl, or hubPort changes', async () => {
       simulateRunningHub({
         profile: 'antigravity-obsidian',
         proxyUrl: '',
@@ -230,6 +233,30 @@ describe('AntigravityPlugin lifecycle and settings synchronization', () => {
       // Saving again without changing cliPath should not redundantly clear cache
       await plugin.saveSettings();
       expect(clearSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('activateHubView', () => {
+    it('opens HubView directly without showing unrestricted ConfirmModal even when allowUnrestrictedTasks is enabled', async () => {
+      plugin.settings = {
+        ...DEFAULT_SETTINGS,
+        allowUnrestrictedTasks: true,
+        hubUnrestrictedConfirmed: false,
+      };
+      const rightLeaf = { setViewState: jest.fn().mockResolvedValue(undefined) };
+      app.workspace.getLeavesOfType = jest.fn().mockReturnValue([]);
+      app.workspace.getRightLeaf = jest.fn().mockReturnValue(rightLeaf);
+      app.workspace.revealLeaf = jest.fn();
+      const confirmSpy = jest.spyOn(ConfirmModal.prototype, 'open').mockImplementation(() => {});
+
+      await plugin.activateHubView();
+
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(rightLeaf.setViewState).toHaveBeenCalledWith({
+        type: ANTIGRAVITY_HUB_VIEW_TYPE,
+        active: true,
+      });
+      expect(app.workspace.revealLeaf).toHaveBeenCalledWith(rightLeaf);
     });
   });
 

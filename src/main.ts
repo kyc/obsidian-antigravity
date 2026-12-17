@@ -62,8 +62,8 @@ export default class AntigravityPlugin extends Plugin {
           () => this.vaultContext.getVaultBasePath(),
           () => this.settings.hubPort,
           () => this.settings.hubProfile || 'antigravity-obsidian',
-          () => this.settings.defaultAgent,
-          () => this.isHubUnrestrictedAllowed(),
+          undefined,
+          undefined,
           () => this.settings.proxyUrl,
           () => this.settings.openFileLinksInObsidian,
         ),
@@ -206,8 +206,8 @@ export default class AntigravityPlugin extends Plugin {
               vaultPath,
               this.settings.hubPort,
               profile,
-              this.settings.defaultAgent,
-              this.isHubUnrestrictedAllowed(),
+              undefined,
+              false,
               this.settings.proxyUrl,
             )
             .catch((err: unknown) => {
@@ -306,9 +306,7 @@ export default class AntigravityPlugin extends Plugin {
       executable: this.resolver.resolve(this.settings.cliPath) ?? '',
       profile: this.settings.hubProfile || 'antigravity-obsidian',
       vaultPath,
-      dangerouslySkipPermissions: this.isHubUnrestrictedAllowed(),
       proxyUrl: this.settings.proxyUrl,
-      defaultAgent: this.settings.defaultAgent,
       preferredPort: this.settings.hubPort,
     });
   }
@@ -329,14 +327,6 @@ export default class AntigravityPlugin extends Plugin {
         leaf.view.syncFileLinkInterception();
       }
     }
-  }
-
-  /**
-   * The hub may run unrestricted only with its own confirmation; a task-level
-   * approval must never carry over to an interactive, multi-turn hub session.
-   */
-  private isHubUnrestrictedAllowed(): boolean {
-    return this.settings.allowUnrestrictedTasks && this.settings.hubUnrestrictedConfirmed;
   }
 
   openTaskModal(contextOverride?: TaskContext): void {
@@ -398,24 +388,6 @@ export default class AntigravityPlugin extends Plugin {
   }
 
   async activateHubView(): Promise<void> {
-    // The hub runs an interactive session where a single approval covers every
-    // tool call for its whole lifetime, so it needs its own confirmation rather
-    // than inheriting the one given for one-shot tasks.
-    if (this.settings.allowUnrestrictedTasks && !this.settings.hubUnrestrictedConfirmed) {
-      new ConfirmModal(
-        this.app,
-        t('confirmModal.hubUnrestrictedTitle'),
-        t('confirmModal.hubUnrestrictedMessage'),
-        t('confirmModal.hubUnrestrictedConfirm'),
-        async () => {
-          this.settings.hubUnrestrictedConfirmed = true;
-          await this.saveSettings();
-          await this.openHubLeaf();
-        },
-      ).open();
-      return;
-    }
-
     await this.openHubLeaf();
   }
 

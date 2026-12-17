@@ -48,7 +48,7 @@ export default {
   'settings.modelClaudeOpus': 'Claude Opus 4.6 (thinking)',
   'settings.modelGptOss': 'GPT-OSS 120B (medium)',
   'settings.agentName': 'Default agent',
-  'settings.agentDesc': 'Custom agent used by default for sessions and assistant hub (e.g. omarchy-vault)',
+  'settings.agentDesc': 'Custom agent used by default for vault tasks (e.g. omarchy-vault)',
   'settings.agentPlaceholder': 'e.g. omarchy-vault',
   'settings.groupHub': 'Assistant hub',
   'settings.hubProfileName': 'Hub profile name',
@@ -67,7 +67,7 @@ export default {
   'settings.rulesPathDesc': 'Path relative to vault root where rules are located',
   'settings.groupTasks': 'Vault tasks & security',
   'settings.allowUnrestrictedName': 'Allow unrestricted tasks',
-  'settings.allowUnrestrictedDesc': 'Pass --dangerously-skip-permissions to auto-approve tool execution without manual confirmation. Applies to both background tasks (headless) and the assistant web hub (interactive session); each asks for its own confirmation the first time. Disabling this blocks dangerous actions in headless mode. Changing this setting restarts the hub and ends its current conversation.',
+  'settings.allowUnrestrictedDesc': 'Pass --dangerously-skip-permissions to auto-approve tool execution without manual confirmation for headless vault tasks. Disabling this blocks dangerous actions in headless mode. Assistant web hub permissions are managed in the hub interface.',
 
   // Hub View
   'hubView.displayText': 'Antigravity hub',
