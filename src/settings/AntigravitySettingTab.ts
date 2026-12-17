@@ -7,7 +7,6 @@ import type AntigravityPlugin from '../main';
 const DEBOUNCED_HUB_SETTING_KEYS = new Set([
   'cliPath',
   'proxyUrl',
-  'defaultAgent',
   'hubProfile',
   'hubPort',
 ]);

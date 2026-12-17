@@ -26,7 +26,6 @@ describe('HubView', () => {
     mockHubManager.matchesRunningConfig = jest.fn().mockImplementation((cfg: any) => {
       const safeProfile = String(cfg.profile || '').replace(/[^a-zA-Z0-9_-]/g, '') || 'antigravity-obsidian';
       const safeProxy = (cfg.proxyUrl || '').trim();
-      const safeAgent = (cfg.defaultAgent || '').trim();
       const preferredPort = cfg.preferredPort ?? 0;
       const runningExec = mockHubManager.getExecutable();
       return (
@@ -34,9 +33,7 @@ describe('HubView', () => {
         (cfg.executable === undefined || runningExec === '' || runningExec === cfg.executable) &&
         mockHubManager.getCurrentProfile() === safeProfile &&
         mockHubManager.getVaultPath() === cfg.vaultPath &&
-        mockHubManager.getDangerouslySkipPermissions() === cfg.dangerouslySkipPermissions &&
         mockHubManager.getProxyUrl() === safeProxy &&
-        mockHubManager.getDefaultAgent() === safeAgent &&
         mockHubManager.getPreferredPort() === preferredPort
       );
     });
@@ -335,14 +332,13 @@ describe('HubView', () => {
     expect(retryBtn.type).toBe('button');
   });
 
-  it('restarts hub via initHub when reloadWebview is triggered after config drift', async () => {
+  it('restarts hub via initHub when reloadWebview is triggered after hub config drift', async () => {
     mockApp.workspace.layoutReady = true;
     mockHubManager.isRunning = jest.fn().mockReturnValue(true);
-    mockHubManager.getDangerouslySkipPermissions = jest.fn().mockReturnValue(true);
-    mockHubManager.getDefaultAgent = jest.fn().mockReturnValue('');
+    mockHubManager.getProxyUrl = jest.fn().mockReturnValue('');
     mockHubManager.getPreferredPort = jest.fn().mockReturnValue(4096);
 
-    let allowUnrestricted = true;
+    let proxyUrl = '';
     const view = new HubView(
       mockLeaf as WorkspaceLeaf,
       mockHubManager,
@@ -351,8 +347,8 @@ describe('HubView', () => {
       () => 4096,
       () => 'antigravity-obsidian',
       () => '',
-      () => allowUnrestricted,
-      () => '',
+      () => false,
+      () => proxyUrl,
     );
 
     view.onload();
@@ -360,8 +356,8 @@ describe('HubView', () => {
     await Promise.resolve();
     expect(mockHubManager.startHub).not.toHaveBeenCalled();
 
-    // User turns off unrestricted mode; reload action must restart hub instead of reusing unrestricted daemon
-    allowUnrestricted = false;
+    // User changes proxy setting; reload action must restart hub instead of reusing stale daemon
+    proxyUrl = 'http://127.0.0.1:7897';
     const reloadCall = (view.addAction as jest.Mock).mock.calls.find(
       (call) => call[0] === 'refresh-cw',
     );
@@ -375,9 +371,9 @@ describe('HubView', () => {
       '/mock/vault',
       4096,
       'antigravity-obsidian',
-      '',
+      undefined,
       false,
-      '',
+      'http://127.0.0.1:7897',
     );
   });
 

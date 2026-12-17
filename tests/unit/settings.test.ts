@@ -221,12 +221,15 @@ describe('AntigravitySettingTab', () => {
     clearSpy.mockRestore();
   });
 
-  it('debounces hub restart for text/number hub settings but applies permission and file-link toggles immediately', async () => {
+  it('debounces hub restart for text/number hub settings but applies task-only and file-link settings immediately', async () => {
     await tab.setControlValue('proxyUrl', 'http://127.0.0.1:7897');
     expect(mockPlugin.saveSettings).toHaveBeenLastCalledWith({ debounceHubRestart: true });
 
     await tab.setControlValue('hubProfile', 'custom-profile');
     expect(mockPlugin.saveSettings).toHaveBeenLastCalledWith({ debounceHubRestart: true });
+
+    await tab.setControlValue('defaultAgent', 'omarchy-vault');
+    expect(mockPlugin.saveSettings).toHaveBeenLastCalledWith();
 
     await tab.setControlValue('allowUnrestrictedTasks', false);
     expect(mockPlugin.saveSettings).toHaveBeenLastCalledWith();
