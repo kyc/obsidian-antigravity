@@ -84,6 +84,55 @@ describe('VaultTaskRunner', () => {
     expect(result).toBe('Hello world');
   });
 
+  it('omits --model when configured model is empty so agy uses its CLI default', async () => {
+    mockSettings.model = '';
+    const fakeChild: any = new EventEmitter();
+    fakeChild.stdout = new EventEmitter();
+    fakeChild.stderr = new EventEmitter();
+    const spawnSpy = jest.spyOn(AgyProcess, 'spawnProcess').mockReturnValue(fakeChild);
+
+    const runPromise = runner.runTask('/bin/agy', {
+      prompt: 'Summarize note',
+      context: { scope: 'vault' },
+    });
+
+    const spawnArgs = spawnSpy.mock.calls[0][0].args;
+    expect(spawnArgs).not.toContain('--model');
+
+    fakeChild.stdout.emit(
+      'data',
+      Buffer.from(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'OK' } }) + '\n'),
+    );
+    fakeChild.emit('close', 0);
+    await expect(runPromise).resolves.toBe('OK');
+  });
+
+  it('passes --model when an explicit model is provided even if settings model is empty', async () => {
+    mockSettings.model = '';
+    const fakeChild: any = new EventEmitter();
+    fakeChild.stdout = new EventEmitter();
+    fakeChild.stderr = new EventEmitter();
+    const spawnSpy = jest.spyOn(AgyProcess, 'spawnProcess').mockReturnValue(fakeChild);
+
+    const runPromise = runner.runTask('/bin/agy', {
+      prompt: 'Summarize note',
+      context: { scope: 'vault' },
+      model: 'gemini-4-neon-high',
+    });
+
+    const spawnArgs = spawnSpy.mock.calls[0][0].args;
+    const modelIdx = spawnArgs.indexOf('--model');
+    expect(modelIdx).toBeGreaterThan(-1);
+    expect(spawnArgs[modelIdx + 1]).toBe('gemini-4-neon-high');
+
+    fakeChild.stdout.emit(
+      'data',
+      Buffer.from(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'OK' } }) + '\n'),
+    );
+    fakeChild.emit('close', 0);
+    await expect(runPromise).resolves.toBe('OK');
+  });
+
   it('identifies a model that conflicts with an explicit effort setting', async () => {
     const fakeChild: any = new EventEmitter();
     fakeChild.stdout = new EventEmitter();
