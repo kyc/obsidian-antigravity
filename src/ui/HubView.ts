@@ -40,6 +40,7 @@ export class HubView extends ItemView {
   private isWebviewDomReady: boolean = false;
   private hasInjectedFileLinkBridge: boolean = false;
   private pendingFileLinkBridgeInjection: boolean = false;
+  private navigationGeneration: number = 0;
   private readonly fileLinkBridgePrefix: string = `__OBSIDIAN_AGY_OPEN_FILE__:${crypto.randomBytes(16).toString('hex')}:`;
 
   constructor(
@@ -128,6 +129,7 @@ export class HubView extends ItemView {
 
   async onClose(): Promise<void> {
     this.isClosed = true;
+    this.navigationGeneration += 1;
     if (this.startupTimer !== null) {
       window.clearTimeout(this.startupTimer);
       this.startupTimer = null;
@@ -160,6 +162,28 @@ export class HubView extends ItemView {
 
   private getThemedHubUrl(): string {
     return this.hubManager.getHubUrl({ hostTheme: this.getHostTheme() });
+  }
+
+  private resolveAuthenticatedThemedHubUrl(): string | Promise<string> {
+    const opts = { hostTheme: this.getHostTheme() };
+    if (typeof this.hubManager.getAuthenticatedHubUrl === 'function') {
+      const maybeResult: unknown = this.hubManager.getAuthenticatedHubUrl(opts);
+      if (
+        typeof maybeResult === 'object' &&
+        maybeResult !== null &&
+        'then' in maybeResult &&
+        typeof (maybeResult as PromiseLike<string>).then === 'function'
+      ) {
+        return (maybeResult as Promise<string>).then(
+          (minted) => minted || this.getThemedHubUrl(),
+          () => this.getThemedHubUrl(),
+        );
+      }
+      if (typeof maybeResult === 'string' && maybeResult) {
+        return maybeResult;
+      }
+    }
+    return this.getThemedHubUrl();
   }
 
   private async openInExternalBrowser(): Promise<void> {
@@ -392,6 +416,8 @@ export class HubView extends ItemView {
       return;
     }
 
+    const navGen = ++this.navigationGeneration;
+
     // Deliberately resolve the binary and vault *before* the already-running
     // fast path below. The alternative — checking `isRunning()` first — would
     // keep the happy path marginally cheaper but report an error for a live hub
@@ -416,13 +442,22 @@ export class HubView extends ItemView {
     const proxyUrl = this.getProxyUrl ? this.getProxyUrl() : '';
 
     if (this.isHubConfigMatching(vaultPath, execPath)) {
-      if (!this.isClosed) {
-        this.renderWebview(this.getThemedHubUrl());
+      const urlOrPromise = this.resolveAuthenticatedThemedHubUrl();
+      if (typeof urlOrPromise === 'string') {
+        if (!this.isClosed && navGen === this.navigationGeneration) {
+          this.renderWebview(urlOrPromise);
+        }
+      } else {
+        const targetUrl = await urlOrPromise;
+        if (!this.isClosed && navGen === this.navigationGeneration && targetUrl) {
+          this.renderWebview(targetUrl);
+        }
       }
       return;
     }
 
     this.renderLoading(t('hubView.starting'));
+    const startNavGen = this.navigationGeneration;
 
     try {
       await this.hubManager.startHub(
@@ -434,11 +469,11 @@ export class HubView extends ItemView {
         allowUnrestricted,
         proxyUrl,
       );
-      if (!this.isClosed) {
+      if (!this.isClosed && startNavGen === this.navigationGeneration) {
         this.renderWebview(this.getThemedHubUrl());
       }
     } catch (err) {
-      if (!this.isClosed) {
+      if (!this.isClosed && startNavGen === this.navigationGeneration) {
         this.renderError(t('hubView.errFailedStart', { error: (err as Error).message }));
       }
     }
@@ -446,6 +481,7 @@ export class HubView extends ItemView {
 
   private renderLoading(message: string): void {
     if (this.isClosed) return;
+    this.navigationGeneration += 1;
     this.clearReloadTimer();
     this.retryBtnEl = null;
     this.detachWebview();
@@ -461,6 +497,7 @@ export class HubView extends ItemView {
 
   private renderError(message: string): void {
     if (this.isClosed) return;
+    this.navigationGeneration += 1;
     this.clearReloadTimer();
     this.detachWebview();
     if (!this.loadingEl) {
@@ -524,23 +561,61 @@ export class HubView extends ItemView {
     this.clearReloadTimer();
     const vaultPath = this.getVaultPath();
     if (this.webviewEl && vaultPath && this.isHubConfigMatching(vaultPath)) {
-      const targetUrl = this.getThemedHubUrl();
-      if (!targetUrl) {
+      const navGen = ++this.navigationGeneration;
+      const urlOrPromise = this.resolveAuthenticatedThemedHubUrl();
+      let resolvedUrl: string | null = typeof urlOrPromise === 'string' ? urlOrPromise : null;
+      let urlSettled = typeof urlOrPromise === 'string';
+      let timerFired = false;
+
+      if (urlSettled && !resolvedUrl) {
         void this.initHub();
         return;
       }
+
       this.isWebviewDomReady = false;
       this.hasInjectedFileLinkBridge = false;
       this.pendingFileLinkBridgeInjection = false;
       this.webviewEl.setAttribute('src', 'about:blank');
+
+      const applyReload = (): void => {
+        if (
+          !timerFired ||
+          !urlSettled ||
+          !this.webviewEl ||
+          this.isClosed ||
+          navGen !== this.navigationGeneration
+        ) {
+          return;
+        }
+        if (!resolvedUrl) {
+          void this.initHub();
+          return;
+        }
+        this.isWebviewDomReady = false;
+        this.hasInjectedFileLinkBridge = false;
+        this.pendingFileLinkBridgeInjection = false;
+        this.webviewEl.setAttribute('src', resolvedUrl);
+      };
+
+      if (typeof urlOrPromise !== 'string') {
+        void urlOrPromise.then(
+          (url) => {
+            resolvedUrl = url;
+            urlSettled = true;
+            applyReload();
+          },
+          () => {
+            resolvedUrl = this.getThemedHubUrl();
+            urlSettled = true;
+            applyReload();
+          },
+        );
+      }
+
       this.reloadTimer = window.setTimeout(() => {
         this.reloadTimer = null;
-        if (this.webviewEl && !this.isClosed) {
-          this.isWebviewDomReady = false;
-          this.hasInjectedFileLinkBridge = false;
-          this.pendingFileLinkBridgeInjection = false;
-          this.webviewEl.setAttribute('src', targetUrl);
-        }
+        timerFired = true;
+        applyReload();
       }, 100);
     } else {
       void this.initHub();
