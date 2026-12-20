@@ -103,11 +103,15 @@ describe('validateSettings', () => {
     expect(validated.enableVaultRules).toBe(true);
   });
 
-  it('migrates legacy sunsetted models to default model', () => {
+  it('migrates legacy sunsetted models to default model and preserves empty string or custom IDs', () => {
+    expect(DEFAULT_SETTINGS.model).toBe('');
+    expect(validateSettings({ model: '' }).model).toBe('');
+    expect(validateSettings({ model: '   ' }).model).toBe('');
     expect(validateSettings({ model: 'gemini-3.7-flash-high' }).model).toBe(DEFAULT_SETTINGS.model);
     expect(validateSettings({ model: 'gemini-3.6-flash-medium' }).model).toBe(DEFAULT_SETTINGS.model);
     expect(validateSettings({ model: 'gemini-3.1-pro-high' }).model).toBe(DEFAULT_SETTINGS.model);
     expect(validateSettings({ model: 'gemini-3.8-flash-high' }).model).toBe('gemini-3.8-flash-high');
+    expect(validateSettings({ model: 'gemini-4-neon-high' }).model).toBe('gemini-4-neon-high');
     expect(validateSettings({ model: 'claude-sonnet-4-6' }).model).toBe('claude-sonnet-4-6');
   });
 });
@@ -240,6 +244,22 @@ describe('AntigravitySettingTab', () => {
     const hubGroup = defs.find((d: any) => d.type === 'group' && Array.isArray(d.items)) as any;
     const linkToggle = hubGroup?.items?.find((item: any) => item.control?.key === 'openFileLinksInObsidian');
     expect(linkToggle?.control?.type).toBe('toggle');
+  });
+
+  it('offers CLI default and agy 1.6 curated models while preserving custom saved model IDs', () => {
+    const defaultDefs = tab.getSettingDefinitions();
+    const defaultModelDef = defaultDefs.find((d: any) => d.control?.key === 'model') as any;
+    expect(defaultModelDef?.control?.options['']).toBe('Use CLI default');
+    expect(defaultModelDef?.control?.options['gemini-4-neon-high']).toBeDefined();
+    expect(defaultModelDef?.control?.options['gemini-4-carbon-high']).toBeDefined();
+    expect(defaultModelDef?.control?.options['gemini-4-hydrogen-low']).toBeDefined();
+    expect(defaultModelDef?.control?.options['claude-sonnet-5-5-high']).toBeDefined();
+    expect(defaultModelDef?.control?.options['claude-opus-5-5-high']).toBeDefined();
+
+    mockPlugin.settings.model = 'gemini-3.8-flash-high';
+    const legacyDefs = tab.getSettingDefinitions();
+    const legacyModelDef = legacyDefs.find((d: any) => d.control?.key === 'model') as any;
+    expect(legacyModelDef?.control?.options['gemini-3.8-flash-high']).toBe('gemini-3.8-flash-high');
   });
 });
 

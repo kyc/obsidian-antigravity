@@ -23,7 +23,7 @@ export interface AntigravityPluginSettings {
 export const DEFAULT_SETTINGS: AntigravityPluginSettings = {
   cliPath: '',
   proxyUrl: '',
-  model: 'gemini-3.8-flash-high',
+  model: '',
   hubPort: 0,
   autoStartHub: false,
   hubProfile: 'antigravity-obsidian',
@@ -53,10 +53,12 @@ export function validateSettings(raw: unknown): AntigravityPluginSettings {
     result.proxyUrl = data.proxyUrl.trim();
   }
 
-  if (typeof data.model === 'string' && data.model.trim().length > 0) {
+  if (typeof data.model === 'string') {
     const trimmedModel = data.model.trim();
-    // Migrate legacy/sunsetted models from older Antigravity CLI versions
-    if (/^gemini-(3\.[167])(-flash|-pro)?(-high|-medium|-low)?$/.test(trimmedModel)) {
+    if (trimmedModel.length === 0) {
+      result.model = '';
+    } else if (/^gemini-(3\.[167])(-flash|-pro)?(-high|-medium|-low)?$/.test(trimmedModel)) {
+      // Migrate legacy/sunsetted models from older Antigravity CLI versions
       result.model = DEFAULT_SETTINGS.model;
     } else {
       result.model = trimmedModel;

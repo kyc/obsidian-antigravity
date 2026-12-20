@@ -94,7 +94,7 @@ export class VaultTaskRunner {
 
     const formattedPrompt = this.vaultContext.formatPromptWithContext(options.prompt, options.context);
 
-    const model = options.model || settings.model || 'gemini-3.8-flash-high';
+    const model = (options.model !== undefined ? options.model : settings.model).trim();
 
     const profile = sanitizeProfile(settings.hubProfile || 'antigravity-obsidian');
     const projectId = ensureVaultProject(vaultPath);

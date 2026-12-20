@@ -43,6 +43,26 @@ export class AntigravitySettingTab extends PluginSettingTab {
     }
   }
 
+  private buildModelOptions(): Record<string, string> {
+    const options: Record<string, string> = {
+      '': t('settings.modelCliDefault'),
+      'gemini-4-neon-high': t('settings.modelNeonHigh'),
+      'gemini-4-neon-medium': t('settings.modelNeonMed'),
+      'gemini-4-carbon-high': t('settings.modelCarbonHigh'),
+      'gemini-4-carbon-medium': t('settings.modelCarbonMed'),
+      'gemini-4-hydrogen-high': t('settings.modelHydrogenHigh'),
+      'gemini-4-hydrogen-medium': t('settings.modelHydrogenMed'),
+      'gemini-4-hydrogen-low': t('settings.modelHydrogenLow'),
+      'claude-sonnet-5-5-high': t('settings.modelClaudeSonnet55High'),
+      'claude-opus-5-5-high': t('settings.modelClaudeOpus55High'),
+    };
+    const current = this.plugin.settings.model?.trim();
+    if (current && !(current in options)) {
+      options[current] = current;
+    }
+    return options;
+  }
+
   override getSettingDefinitions(): SettingDefinitionItem[] {
     return [
       {
@@ -102,14 +122,7 @@ export class AntigravitySettingTab extends PluginSettingTab {
         control: {
           type: 'dropdown',
           key: 'model',
-          options: {
-            'gemini-3.8-flash-high': t('settings.modelFlash38High'),
-            'gemini-3.8-flash-medium': t('settings.modelFlash38Med'),
-            'gemini-3.8-flash-low': t('settings.modelFlash38Low'),
-            'claude-sonnet-4-6': t('settings.modelClaudeSonnet'),
-            'claude-opus-4-6-thinking': t('settings.modelClaudeOpus'),
-            'gpt-oss-120b-medium': t('settings.modelGptOss'),
-          },
+          options: this.buildModelOptions(),
         },
       },
       {
