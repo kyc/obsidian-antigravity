@@ -606,6 +606,193 @@ describe('HubView', () => {
     }
   });
 
+  it('mints a fresh authenticated URL when attaching to an already-running hub', async () => {
+    (globalThis as { activeDocument?: unknown }).activeDocument = {
+      body: { classList: { contains: (cls: string) => cls === 'theme-dark' } },
+    };
+    mockApp.workspace.layoutReady = true;
+    mockHubManager.isRunning = jest.fn().mockReturnValue(true);
+    mockHubManager.getHubUrl = jest
+      .fn()
+      .mockReturnValue('http://127.0.0.1:4096/?section=test&hostTheme=dark&useWebSocket=true#t=stale-tok');
+    mockHubManager.getAuthenticatedHubUrl = jest
+      .fn()
+      .mockResolvedValue('http://127.0.0.1:4096/?section=test&hostTheme=dark&useWebSocket=true#t=fresh-tok');
+
+    const view = new HubView(
+      mockLeaf as WorkspaceLeaf,
+      mockHubManager,
+      () => '/usr/bin/agy',
+      () => '/mock/vault',
+      () => 4096,
+      () => 'antigravity-obsidian',
+    );
+
+    await view.onOpen();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockHubManager.startHub).not.toHaveBeenCalled();
+    expect(mockHubManager.getAuthenticatedHubUrl).toHaveBeenCalledWith({ hostTheme: 'dark' });
+    const webview = view.contentEl.children.find((el: any) => el.tagName === 'WEBVIEW');
+    expect(webview?.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=dark&useWebSocket=true#t=fresh-tok',
+    );
+  });
+
+  it('mints a fresh authenticated URL on reload and waits for async mint after about:blank delay', async () => {
+    mockApp.workspace.layoutReady = true;
+    mockHubManager.isRunning = jest.fn().mockReturnValue(true);
+    mockHubManager.getHubUrl = jest
+      .fn()
+      .mockReturnValue('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=initial-tok');
+
+    let resolveReloadMint!: (url: string) => void;
+    mockHubManager.getAuthenticatedHubUrl = jest
+      .fn()
+      .mockResolvedValueOnce('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=open-tok')
+      .mockImplementationOnce(
+        () => new Promise<string>((resolve) => { resolveReloadMint = resolve; }),
+      );
+
+    const view = new HubView(
+      mockLeaf as WorkspaceLeaf,
+      mockHubManager,
+      () => '/usr/bin/agy',
+      () => '/mock/vault',
+      () => 4096,
+      () => 'antigravity-obsidian',
+    );
+    view.onload();
+    await view.onOpen();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const webview = view.contentEl.children.find((el: any) => el.tagName === 'WEBVIEW');
+    expect(webview.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=open-tok',
+    );
+
+    const reloadCall = (view.addAction as jest.Mock).mock.calls.find(
+      (call) => call[0] === 'refresh-cw',
+    );
+    reloadCall[2]();
+    expect(webview.getAttribute('src')).toBe('about:blank');
+
+    // Timer expires before /auth/mint resolves: stay blank until minted URL arrives
+    jest.advanceTimersByTime(100);
+    expect(webview.getAttribute('src')).toBe('about:blank');
+
+    resolveReloadMint('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=reload-tok');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(webview.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=reload-tok',
+    );
+  });
+
+  it('falls back to cached hub URL when token minting returns empty or rejects', async () => {
+    mockApp.workspace.layoutReady = true;
+    mockHubManager.isRunning = jest.fn().mockReturnValue(true);
+    mockHubManager.getHubUrl = jest
+      .fn()
+      .mockReturnValue('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=fallback-tok');
+    mockHubManager.getAuthenticatedHubUrl = jest
+      .fn()
+      .mockResolvedValueOnce('')
+      .mockRejectedValueOnce(new Error('mint failed'));
+
+    const view = new HubView(
+      mockLeaf as WorkspaceLeaf,
+      mockHubManager,
+      () => '/usr/bin/agy',
+      () => '/mock/vault',
+      () => 4096,
+      () => 'antigravity-obsidian',
+    );
+    view.onload();
+    await view.onOpen();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const webview = view.contentEl.children.find((el: any) => el.tagName === 'WEBVIEW');
+    expect(webview.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=fallback-tok',
+    );
+
+    const reloadCall = (view.addAction as jest.Mock).mock.calls.find(
+      (call) => call[0] === 'refresh-cw',
+    );
+    reloadCall[2]();
+    await Promise.resolve();
+    await Promise.resolve();
+    jest.advanceTimersByTime(100);
+    expect(webview.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=fallback-tok',
+    );
+  });
+
+  it('ignores stale async mints after a newer reload or view close', async () => {
+    mockApp.workspace.layoutReady = true;
+    mockHubManager.isRunning = jest.fn().mockReturnValue(true);
+    mockHubManager.getHubUrl = jest
+      .fn()
+      .mockReturnValue('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=initial-tok');
+
+    const resolvers: Array<(url: string) => void> = [];
+    mockHubManager.getAuthenticatedHubUrl = jest
+      .fn()
+      .mockResolvedValueOnce('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=open-tok')
+      .mockImplementation(
+        () => new Promise<string>((resolve) => { resolvers.push(resolve); }),
+      );
+
+    const view = new HubView(
+      mockLeaf as WorkspaceLeaf,
+      mockHubManager,
+      () => '/usr/bin/agy',
+      () => '/mock/vault',
+      () => 4096,
+      () => 'antigravity-obsidian',
+    );
+    view.onload();
+    await view.onOpen();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const webview = view.contentEl.children.find((el: any) => el.tagName === 'WEBVIEW');
+    const reloadCall = (view.addAction as jest.Mock).mock.calls.find(
+      (call) => call[0] === 'refresh-cw',
+    );
+
+    // First reload starts mint #1, then second reload supersedes it with mint #2
+    reloadCall[2]();
+    reloadCall[2]();
+    jest.advanceTimersByTime(100);
+
+    resolvers[0]('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=stale-reload');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(webview.getAttribute('src')).toBe('about:blank');
+
+    resolvers[1]('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=latest-reload');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(webview.getAttribute('src')).toBe(
+      'http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=latest-reload',
+    );
+
+    // Closing while a mint is in flight prevents updating the detached webview
+    reloadCall[2]();
+    await view.onClose();
+    jest.advanceTimersByTime(100);
+    resolvers[2]('http://127.0.0.1:4096/?section=test&hostTheme=light&useWebSocket=true#t=after-close');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(webview.getAttribute('src')).toBe('about:blank');
+  });
+
   describe('vault file link interception', () => {
     function extractBridgePrefix(script: string): string {
       const parsed = /"messagePrefix":"([^"]+)"/.exec(script);
