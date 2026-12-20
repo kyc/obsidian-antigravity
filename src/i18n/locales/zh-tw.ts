@@ -57,7 +57,7 @@ const zhTw: LocaleDictionary = {
   'settings.hubProfileDesc': "~/.gemini/ 下的資料目錄（預設：'antigravity-obsidian'）。用於將聊天與專案與 Antigravity IDE 和 CLI 隔離。",
   'settings.hubProfilePlaceholder': 'antigravity-obsidian',
   'settings.hubPortName': 'Hub 連接埠',
-  'settings.hubPortDesc': '本機 Hub HTTP 服務的連接埠（設為 0 使用隨機可用連接埠）',
+  'settings.hubPortDesc': '本機 Hub HTTP 服務的連接埠（設為 0 使用隨機可用連接埠；獨立執行 agy --hub 預設使用 4400）',
   'settings.autoStartName': '自動啟動 Hub 服務',
   'settings.autoStartDesc': '在 Obsidian 啟動時自動執行 Antigravity Hub 背景服務',
   'settings.openFileLinksInObsidianName': '在 Obsidian 分頁中開啟庫檔案連結',

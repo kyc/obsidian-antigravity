@@ -180,6 +180,9 @@ export class AgyHubManager {
         // Otherwise waitForPort would accept whatever server already owns the port.
         await this.assertPortAvailable(preferredPort);
       }
+      // agy 1.6.0+ treats --hub-port=0 as fixed default port 4400, not an
+      // ephemeral port. Allocate a free port explicitly to avoid colliding with
+      // standalone `agy --hub` sessions or other Obsidian vault windows.
       const port = preferredPort > 0 ? preferredPort : await this.getFreePort();
 
       if (generation !== this.startGeneration) {
@@ -211,6 +214,7 @@ export class AgyHubManager {
 
       const proxyEnv = AgyProcess.formatProxyEnv(safeProxyUrl);
       const env: Record<string, string> = {
+        // agy 1.6.0+ no longer reads AGY_ENABLE_HUB; retained for 1.5.x compatibility.
         AGY_ENABLE_HUB: '1',
         ...proxyEnv,
       };
