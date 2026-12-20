@@ -50,14 +50,14 @@ function readTokenFile(filePath: string): { content: Buffer; mtimeMs: number } |
   }
 }
 
-export function ensureProfileAuth(profile: string, homeDir: string = os.homedir()): boolean {
-  const safeProfile = sanitizeProfile(profile);
-  if (!safeProfile) {
-    return false;
-  }
+const OAUTH_TOKEN_FILES = [
+  'antigravity-oauth-token',
+  'antigravity-oauth-token-unified',
+] as const;
 
+function syncTokenFile(fileName: string, safeProfile: string, homeDir: string): boolean {
   const targetDir = path.join(homeDir, '.gemini', safeProfile);
-  const targetToken = path.join(targetDir, 'antigravity-oauth-token');
+  const targetToken = path.join(targetDir, fileName);
   const targetInfo = readTokenFile(targetToken);
 
   if (safeProfile === 'antigravity-cli') {
@@ -65,9 +65,9 @@ export function ensureProfileAuth(profile: string, homeDir: string = os.homedir(
   }
 
   const candidateSources = [
-    path.join(homeDir, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
-    path.join(homeDir, '.gemini', 'antigravity', 'antigravity-oauth-token'),
-    path.join(homeDir, '.gemini', 'antigravity-ide', 'antigravity-oauth-token'),
+    path.join(homeDir, '.gemini', 'antigravity-cli', fileName),
+    path.join(homeDir, '.gemini', 'antigravity', fileName),
+    path.join(homeDir, '.gemini', 'antigravity-ide', fileName),
   ].filter((src) => src !== targetToken);
 
   let newestSource: { content: Buffer; mtimeMs: number } | null = null;
@@ -95,6 +95,21 @@ export function ensureProfileAuth(profile: string, homeDir: string = os.homedir(
   }
 
   return targetInfo !== null;
+}
+
+export function ensureProfileAuth(profile: string, homeDir: string = os.homedir()): boolean {
+  const safeProfile = sanitizeProfile(profile);
+  if (!safeProfile) {
+    return false;
+  }
+
+  let authenticated = false;
+  for (const fileName of OAUTH_TOKEN_FILES) {
+    if (syncTokenFile(fileName, safeProfile, homeDir)) {
+      authenticated = true;
+    }
+  }
+  return authenticated;
 }
 
 export function ensureProfileOnboarding(profile: string, homeDir: string = os.homedir()): boolean {

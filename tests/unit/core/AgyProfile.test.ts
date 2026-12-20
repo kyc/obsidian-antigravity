@@ -126,6 +126,49 @@ describe('AgyProfile', () => {
 
       expect(ensureProfileAuth('antigravity-cli', tmpDir)).toBe(true);
     });
+
+    it('syncs antigravity-oauth-token-unified when missing and refreshes when newer', () => {
+      const cliDir = path.join(tmpDir, '.gemini', 'antigravity-cli');
+      fs.mkdirSync(cliDir, { recursive: true });
+      const srcUnified = path.join(cliDir, 'antigravity-oauth-token-unified');
+      fs.writeFileSync(srcUnified, 'unified-v1');
+
+      expect(ensureProfileAuth('test-obsidian', tmpDir)).toBe(true);
+      const targetUnified = path.join(tmpDir, '.gemini', 'test-obsidian', 'antigravity-oauth-token-unified');
+      expect(fs.readFileSync(targetUnified, 'utf8')).toBe('unified-v1');
+
+      const oldTime = new Date(Date.now() - 60_000);
+      const newTime = new Date(Date.now() - 1_000);
+      fs.writeFileSync(srcUnified, 'unified-v2');
+      fs.utimesSync(targetUnified, oldTime, oldTime);
+      fs.utimesSync(srcUnified, newTime, newTime);
+
+      expect(ensureProfileAuth('test-obsidian', tmpDir)).toBe(true);
+      expect(fs.readFileSync(targetUnified, 'utf8')).toBe('unified-v2');
+      if (process.platform !== 'win32') {
+        expect(fs.statSync(targetUnified).mode & 0o777).toBe(0o600);
+      }
+    });
+
+    it('returns true for antigravity-cli profile when only the unified token exists', () => {
+      const cliDir = path.join(tmpDir, '.gemini', 'antigravity-cli');
+      fs.mkdirSync(cliDir, { recursive: true });
+      fs.writeFileSync(path.join(cliDir, 'antigravity-oauth-token-unified'), 'cli-unified-token');
+
+      expect(ensureProfileAuth('antigravity-cli', tmpDir)).toBe(true);
+    });
+
+    it('syncs both legacy and unified token files independently when both exist', () => {
+      const cliDir = path.join(tmpDir, '.gemini', 'antigravity-cli');
+      fs.mkdirSync(cliDir, { recursive: true });
+      fs.writeFileSync(path.join(cliDir, 'antigravity-oauth-token'), 'legacy-token');
+      fs.writeFileSync(path.join(cliDir, 'antigravity-oauth-token-unified'), 'unified-token');
+
+      expect(ensureProfileAuth('test-obsidian', tmpDir)).toBe(true);
+      const targetDir = path.join(tmpDir, '.gemini', 'test-obsidian');
+      expect(fs.readFileSync(path.join(targetDir, 'antigravity-oauth-token'), 'utf8')).toBe('legacy-token');
+      expect(fs.readFileSync(path.join(targetDir, 'antigravity-oauth-token-unified'), 'utf8')).toBe('unified-token');
+    });
   });
 
   describe('ensureProfileOnboarding', () => {
