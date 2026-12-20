@@ -4,6 +4,8 @@
 > **调查结论有效，但 §5 的「链路去留」已于后续定型。**
 >
 > 本报告的 Hub 契约逆向（§1–§4）仍然准确且是当前实现的依据。但 §5 写作时三条链路都还在讨论中；此后**定案为 Hub + Task 双轨**：Chat 轨已彻底删除，Task 轨已完整接线并成为唯一的「带指令执行」通道，Hub 轨保留为完整能力入口。阅读 §5 时请以本说明为准，§6 的待验证事项中第 1、2 条至今仍未实测。
+>
+> **2026-12 补充（`agy 1.6.0+` GA）**：`--hub` 与 `--hub-port` 已在 `agy 1.6.0+` 正式公开并写入 `agy --help`（`--hub-port=0` 表示使用默认固定端口 `4400`，而非临时端口；因此本插件仍主动调用 `getFreePort()` 分配空闲端口，避免与独立运行的 `agy --hub` 或多库窗口冲突）。`--hub` 现已支持与 `--remote-control` 及可重复的 `--add-dir` 组合使用，且不再读取 `AGY_ENABLE_HUB=1`（插件保留该环境变量仅用于兼容 `1.5.x`）。`--app_data_dir` 仍为未公开的内部参数，但在 `agy 1.6.x` 中依然生效。
 
 > 调查日期：2026-09
 > 调查对象：`agy` v1.2.2（CLI）+ `google.google-antigravity` v1.3.0（VS Code 扩展）
@@ -16,7 +18,7 @@
 
 | 问题 | 结论 |
 | :--- | :--- |
-| Hub 公布程度 | **未公开**。`agy --help` 无 `--hub` / `--hub-port` / `--app_data_dir`，三个参数均来自扩展逆向 |
+| Hub 公布程度 | **自 `agy 1.6.0+` 起已正式公开**。`--hub` 与 `--hub-port` 已写入 `agy --help`（`--hub-port=0` 使用默认端口 `4400`，支持 `--add-dir` 与 `--remote-control`，不再需要 `AGY_ENABLE_HUB=1`）；仅 `--app_data_dir` 仍属内部参数但继续受支持（2026-12 更新） |
 | Hub 由谁驱动 | 官方 VS Code 扩展 `google.google-antigravity` 内置的 **Jetski** 服务 |
 | 官方如何判就绪 | 监听 stdout 的 `ANTIGRAVITY_OPEN_URL:` 前缀，**不是 HTTP 轮询** |
 | 官方如何传工作区 | URL 参数 `workspaceUri`，**不写** `~/.gemini/config/projects/` |

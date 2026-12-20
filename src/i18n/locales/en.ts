@@ -55,7 +55,7 @@ export default {
   'settings.hubProfileDesc': "Data directory under ~/.gemini/ (default: 'antigravity-obsidian'). Isolates chats and projects from Antigravity IDE and CLI.",
   'settings.hubProfilePlaceholder': 'antigravity-obsidian',
   'settings.hubPortName': 'Hub port',
-  'settings.hubPortDesc': 'Port for the local hub HTTP server (0 for random free port)',
+  'settings.hubPortDesc': 'Port for the local hub HTTP server (0 for a random free port; standalone agy defaults to 4400)',
   'settings.autoStartName': 'Auto-start hub server',
   'settings.autoStartDesc': 'Start the Antigravity hub server daemon when Obsidian loads',
   'settings.openFileLinksInObsidianName': 'Open vault file links in Obsidian',
