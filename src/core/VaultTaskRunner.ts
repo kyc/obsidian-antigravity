@@ -52,6 +52,7 @@ const CLI_FAILURE_HINTS: Array<{ pattern: RegExp; key: string }> = [
   // pairing it with an unrelated failure would send users to re-authenticate
   // for the wrong reason. The specific phrase only accompanies a real logout.
   { pattern: /not logged into antigravity/i, key: 'errors.notAuthenticated' },
+  { pattern: /not signed in\b/i, key: 'errors.notAuthenticated' },
   { pattern: /read-only file system/i, key: 'errors.readOnlyProfile' },
   { pattern: /unable to open database file/i, key: 'errors.profileUnwritable' },
 ];

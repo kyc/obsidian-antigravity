@@ -166,7 +166,7 @@ const zhTw: LocaleDictionary = {
   'errors.modelUnavailable': '所選模型對目前 Antigravity 帳號無法使用。請執行 `agy models` 查看有效模型 ID，然後在設定中重新選擇。',
   'errors.modelEffortConflict': '所選模型已自帶推理強度，無法再與獨立的強度設定組合使用。請直接選擇後綴（-high/-medium/-low）符合你需要強度的模型。',
   'errors.modelNeedsEffort': '該模型未包含推理強度，必須單獨指定強度參數。請改選帶 -high/-medium/-low 後綴的模型。',
-  'errors.notAuthenticated': 'Antigravity 尚未完成認證。請透過 Antigravity IDE 登入，或在終端執行 `agy` 完成登入後重試。',
+  'errors.notAuthenticated': 'Antigravity 尚未完成認證。請透過 Antigravity IDE 登入，或在終端執行 `agy login` 完成登入後重試。',
   'errors.readOnlyProfile': 'Antigravity 設定目錄為唯讀，CLI 無法啟動。請檢查主目錄下該設定目錄的權限。',
   'errors.profileUnwritable': '無法寫入 Antigravity 設定目錄。請檢查主目錄下該設定目錄的權限。',
   'notices.rulesPathInvalid': "[Antigravity] 無效的規則路徑 '{rulesRelPath}' 超出庫範圍。已回退至預設 'AGENTS.md'。",

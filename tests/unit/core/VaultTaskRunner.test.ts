@@ -279,6 +279,27 @@ describe('VaultTaskRunner', () => {
     await expect(runPromise).rejects.toThrow(/not authenticated/i);
   });
 
+  it('recognizes agy 1.6 "not signed in" error and directs users to agy login', async () => {
+    const fakeChild: any = new EventEmitter();
+    fakeChild.stdout = new EventEmitter();
+    fakeChild.stderr = new EventEmitter();
+
+    jest.spyOn(AgyProcess, 'spawnProcess').mockReturnValue(fakeChild);
+
+    const runPromise = runner.runTask('/bin/agy', {
+      prompt: 'Summarize note',
+      context: { scope: 'vault' },
+    });
+
+    fakeChild.stderr.emit(
+      'data',
+      Buffer.from("not signed in (user); run 'agy login' to sign in\n"),
+    );
+    fakeChild.emit('close', 1);
+
+    await expect(runPromise).rejects.toThrow(/agy login/i);
+  });
+
   // The generic wrapper appears at W level during healthy startup (measured on
   // a real machine: 452 W vs 488 E lines), so it must not, on its own, be read
   // as "you are logged out" — that would send users to re-authenticate when the

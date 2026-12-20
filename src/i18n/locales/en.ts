@@ -164,7 +164,7 @@ export default {
   'errors.modelUnavailable': 'The selected model is not available to this Antigravity account. Run `agy models` to list valid model IDs, then pick one in settings.',
   'errors.modelEffortConflict': 'The selected model already includes a reasoning level, so it cannot be paired with a separate effort setting. Pick a model whose -high/-medium/-low suffix matches the intensity you want.',
   'errors.modelNeedsEffort': 'This model omits a reasoning level, so it requires an explicit effort setting. Pick a model carrying a -high/-medium/-low suffix instead.',
-  'errors.notAuthenticated': 'Antigravity is not authenticated. Sign in through the Antigravity IDE or run `agy` in a terminal, then try again.',
+  'errors.notAuthenticated': 'Antigravity is not authenticated. Sign in through the Antigravity IDE or run `agy login` in a terminal, then try again.',
   'errors.readOnlyProfile': 'The Antigravity profile directory is read-only, so the CLI cannot start. Check permissions on the profile directory in your home folder.',
   'errors.profileUnwritable': 'The Antigravity profile directory could not be written to. Check permissions on the profile directory in your home folder.',
   'notices.rulesPathInvalid': "[Antigravity] Invalid rules path '{rulesRelPath}' is outside the vault. Falling back to default 'AGENTS.md'.",
