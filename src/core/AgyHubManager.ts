@@ -14,6 +14,7 @@ import {
   removeHubInstanceMetadata,
   sanitizeProfile,
   saveHubInstanceMetadata,
+  usesSystemKeyring,
 } from './AgyProfile';
 import { t } from '../i18n';
 
@@ -188,8 +189,8 @@ export class AgyHubManager {
 
       const projectId = ensureVaultProject(vaultPath, this.homeDir);
       ensureDefaultProjectId(safeProfile, projectId, this.homeDir);
-      const isAuthed = ensureProfileInitialized(safeProfile, vaultPath, this.homeDir);
-      if (!isAuthed) {
+      const hasTokenFile = ensureProfileInitialized(safeProfile, vaultPath, this.homeDir);
+      if (!hasTokenFile && !usesSystemKeyring()) {
         new Notice(t('errors.notAuthenticated'));
       }
 

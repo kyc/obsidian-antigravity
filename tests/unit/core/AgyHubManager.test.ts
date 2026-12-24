@@ -259,10 +259,11 @@ describe('AgyHubManager', () => {
       spawnSpy.mockRestore();
     });
 
-    it('shows a notice when profile authentication is missing on startHub', async () => {
+    it('shows a notice when profile authentication is missing on startHub on non-keyring platforms', async () => {
       const childProcess = require('child_process');
       const agyProfile = require('../../../src/core/AgyProfile');
       const authSpy = jest.spyOn(agyProfile, 'ensureProfileInitialized').mockReturnValue(false);
+      const keyringSpy = jest.spyOn(agyProfile, 'usesSystemKeyring').mockReturnValue(false);
       const spawnSpy = jest.spyOn(childProcess, 'spawn').mockReturnValue({
         on: jest.fn(),
         kill: jest.fn(),
@@ -276,6 +277,29 @@ describe('AgyHubManager', () => {
 
       expect(Notice).toHaveBeenCalledWith(expect.stringContaining('Antigravity'));
       spawnSpy.mockRestore();
+      keyringSpy.mockRestore();
+      authSpy.mockRestore();
+    });
+
+    it('suppresses the pre-flight unauthenticated notice on system-keyring platforms when token files are absent', async () => {
+      const childProcess = require('child_process');
+      const agyProfile = require('../../../src/core/AgyProfile');
+      const authSpy = jest.spyOn(agyProfile, 'ensureProfileInitialized').mockReturnValue(false);
+      const keyringSpy = jest.spyOn(agyProfile, 'usesSystemKeyring').mockReturnValue(true);
+      const spawnSpy = jest.spyOn(childProcess, 'spawn').mockReturnValue({
+        on: jest.fn(),
+        kill: jest.fn(),
+        killed: false,
+        exitCode: null,
+      } as any);
+      jest.spyOn(hubManager as any, 'waitForPort').mockResolvedValue(undefined);
+
+      (Notice as unknown as jest.Mock).mockClear();
+      await hubManager.startHub('/bin/agy', '/test/vault', 42500, 'keyring-profile');
+
+      expect(Notice).not.toHaveBeenCalled();
+      spawnSpy.mockRestore();
+      keyringSpy.mockRestore();
       authSpy.mockRestore();
     });
 

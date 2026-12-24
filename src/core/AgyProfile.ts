@@ -273,6 +273,15 @@ export function ensureProfileInitialized(
   return auth;
 }
 
+/**
+ * Whether `agy` stores OAuth credentials in the native OS keyring by default
+ * (Windows Credential Manager on win32, Keychain on darwin) rather than in
+ * plaintext `~/.gemini/<profile>/antigravity-oauth-token*` files.
+ */
+export function usesSystemKeyring(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' || platform === 'darwin';
+}
+
 export interface HubInstanceMetadata {
   pid: number;
   port: number;
