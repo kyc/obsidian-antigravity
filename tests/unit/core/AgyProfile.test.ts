@@ -16,6 +16,7 @@ import {
   pathToFolderUri,
   removeHubInstanceMetadata,
   saveHubInstanceMetadata,
+  usesSystemKeyring,
 } from '../../../src/core/AgyProfile';
 
 describe('AgyProfile', () => {
@@ -125,6 +126,14 @@ describe('AgyProfile', () => {
       fs.writeFileSync(path.join(cliDir, 'antigravity-oauth-token'), 'cli-own-token');
 
       expect(ensureProfileAuth('antigravity-cli', tmpDir)).toBe(true);
+    });
+  });
+
+  describe('usesSystemKeyring', () => {
+    it('returns true on Windows and macOS and false on Linux', () => {
+      expect(usesSystemKeyring('win32')).toBe(true);
+      expect(usesSystemKeyring('darwin')).toBe(true);
+      expect(usesSystemKeyring('linux')).toBe(false);
     });
   });
 

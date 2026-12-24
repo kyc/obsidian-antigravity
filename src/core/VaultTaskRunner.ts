@@ -1,7 +1,13 @@
 import { ChildProcess } from 'child_process';
 import { Notice } from 'obsidian';
 import { AgyProcess } from './AgyProcess';
-import { ensureDefaultProjectId, ensureProfileInitialized, ensureVaultProject, sanitizeProfile } from './AgyProfile';
+import {
+  ensureDefaultProjectId,
+  ensureProfileInitialized,
+  ensureVaultProject,
+  sanitizeProfile,
+  usesSystemKeyring,
+} from './AgyProfile';
 import { VaultContext } from './VaultContext';
 import { t } from '../i18n';
 import { AntigravityPluginSettings, StreamEvent, TaskExecutionOptions } from '../types';
@@ -99,8 +105,8 @@ export class VaultTaskRunner {
     const profile = sanitizeProfile(settings.hubProfile || 'antigravity-obsidian');
     const projectId = ensureVaultProject(vaultPath);
     ensureDefaultProjectId(profile, projectId);
-    const isAuthed = ensureProfileInitialized(profile, vaultPath);
-    if (!isAuthed) {
+    const hasTokenFile = ensureProfileInitialized(profile, vaultPath);
+    if (!hasTokenFile && !usesSystemKeyring()) {
       new Notice(t('errors.notAuthenticated'));
     }
 

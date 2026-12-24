@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import { Notice } from 'obsidian';
 import { AgyProcess } from '../../../src/core/AgyProcess';
+import * as AgyProfile from '../../../src/core/AgyProfile';
 import { VaultContext } from '../../../src/core/VaultContext';
 import { TaskCancelledError, VaultTaskRunner } from '../../../src/core/VaultTaskRunner';
 import { setLocaleForTesting } from '../../../src/i18n';
@@ -277,6 +278,50 @@ describe('VaultTaskRunner', () => {
     fakeChild.emit('close', 1);
 
     await expect(runPromise).rejects.toThrow(/not authenticated/i);
+  });
+
+  it('shows a pre-flight unauthenticated notice on non-keyring platforms when token files are absent', async () => {
+    const fakeChild: any = new EventEmitter();
+    fakeChild.stdout = new EventEmitter();
+    fakeChild.stderr = new EventEmitter();
+
+    jest.spyOn(AgyProfile, 'ensureProfileInitialized').mockReturnValue(false);
+    jest.spyOn(AgyProfile, 'usesSystemKeyring').mockReturnValue(false);
+    jest.spyOn(AgyProcess, 'spawnProcess').mockReturnValue(fakeChild);
+    (Notice as unknown as jest.Mock).mockClear();
+
+    const runPromise = runner.runTask('/bin/agy', {
+      prompt: 'Summarize note',
+      context: { scope: 'vault' },
+    });
+
+    const messages = (Notice as unknown as jest.Mock).mock.calls.map((call) => call[0]);
+    expect(messages.some((m: string) => /not authenticated/i.test(m))).toBe(true);
+
+    fakeChild.emit('close', 0);
+    await runPromise;
+  });
+
+  it('suppresses the pre-flight unauthenticated notice on system-keyring platforms when token files are absent', async () => {
+    const fakeChild: any = new EventEmitter();
+    fakeChild.stdout = new EventEmitter();
+    fakeChild.stderr = new EventEmitter();
+
+    jest.spyOn(AgyProfile, 'ensureProfileInitialized').mockReturnValue(false);
+    jest.spyOn(AgyProfile, 'usesSystemKeyring').mockReturnValue(true);
+    jest.spyOn(AgyProcess, 'spawnProcess').mockReturnValue(fakeChild);
+    (Notice as unknown as jest.Mock).mockClear();
+
+    const runPromise = runner.runTask('/bin/agy', {
+      prompt: 'Summarize note',
+      context: { scope: 'vault' },
+    });
+
+    const messages = (Notice as unknown as jest.Mock).mock.calls.map((call) => call[0]);
+    expect(messages.some((m: string) => /not authenticated/i.test(m))).toBe(false);
+
+    fakeChild.emit('close', 0);
+    await runPromise;
   });
 
   // The generic wrapper appears at W level during healthy startup (measured on
